@@ -1,0 +1,21 @@
+{
+  "name": "Feed Your Volcano",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": { "StarterPlayerScripts": { "Client": { "$path": "src/client" } } },
+    "Workspace": { "$properties": { "StreamingEnabled": false } },
+    "Lighting": {
+      "$properties": {
+        "ClockTime": 18.2,
+        "Brightness": 2.2,
+        "Ambient": [0.42, 0.36, 0.48],
+        "OutdoorAmbient": [0.5, 0.42, 0.52],
+        "FogColor": [0.36, 0.22, 0.32],
+        "FogStart": 250,
+        "FogEnd": 1100
+      }
+    }
+  }
+}
