@@ -102,6 +102,7 @@ for rebirths = 0, 12 do
 	assert(plot.innerRadius < Config.PlotSize / 2 - 8, "volcano leaves no room for gems")
 	plots.release(plot)
 end
+for i = 1, 8 do check(#workspace.Map["Volcano" .. i]:GetChildren() == 0, "free plot " .. i .. " is empty ground") end
 check(#workspace.Map:GetChildren() > 16, "map builds, and volcanoes redraw at every evolution")
 
 run("src/client/Main.client.luau", nil)
@@ -152,7 +153,7 @@ task.wait(0.4)
 frame.fire(0.016)
 check(hasText("Hotter Core  Lv 1"), "panel updates after buying")
 press("Gems")
-check(hasText("Quartz") and hasText("???"), "collection shows found and missing gems")
+check(hasText("Quartz") and hasText("???") and hasText("63."), "collection shows found and missing gems, with odds")
 press("Gift")
 press("CLAIM")
 check(sent[#sent][2] == "daily", "gift claim reaches the server")

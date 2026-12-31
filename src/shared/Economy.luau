@@ -99,6 +99,18 @@ function Economy.pickGem(roll: number, luck: number): number
 	return 1
 end
 
+-- Real chance (0..1) of each tier, shown to players in the Gems panel.
+function Economy.gemChances(luck: number): { number }
+	local total, chances = 0, {}
+	for tier in Config.Gems do
+		total += gemWeight(tier, luck)
+	end
+	for tier in Config.Gems do
+		chances[tier] = gemWeight(tier, luck) / total
+	end
+	return chances
+end
+
 function Economy.averageGemValue(luck: number): number
 	local total, sum = 0, 0
 	for tier, gem in Config.Gems do

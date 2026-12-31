@@ -66,10 +66,11 @@ function PlayerData.load(userId: number, stillHere: () -> boolean): (Economy.Dat
 	return nil, false
 end
 
--- Returns true only if the data is definitely stored.
-function PlayerData.save(userId: number, data: Economy.Data, release: boolean): boolean
+-- First value: true only if the data is definitely stored.
+-- Second value: true if another server has taken over this save, so this session must end.
+function PlayerData.save(userId: number, data: Economy.Data, release: boolean): (boolean, boolean)
 	if not store then
-		return false
+		return false, false
 	end
 	data.lastSeen = os.time()
 	for attempt = 1, 3 do
@@ -85,12 +86,12 @@ function PlayerData.save(userId: number, data: Economy.Data, release: boolean): 
 			end)
 		end)
 		if success then
-			return owned
+			return owned, not owned
 		end
 		warn("[Save] Save failed: " .. tostring(err))
 		task.wait(attempt)
 	end
-	return false
+	return false, false
 end
 
 return PlayerData

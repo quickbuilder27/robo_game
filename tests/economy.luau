@@ -35,6 +35,13 @@ local m = E.migrate({ coins = 5, rebirths = "bad" })
 check(m.coins == 5 and m.rebirths == 0 and m.streak == 0, "old or damaged saves are repaired")
 
 -- Gems and numbers
+for _, luck in { 1, 3, 6 } do
+	local sum, counts, chances = 0, {}, E.gemChances(luck)
+	for _, c in chances do sum += c end
+	for _ = 1, 200000 do local t = E.pickGem(math.random(), luck) counts[t] = (counts[t] or 0) + 1 end
+	check(math.abs(sum - 1) < 1e-9, "shown odds add to 100% at luck " .. luck)
+	for tier = 1, 4 do assert(math.abs(counts[tier] / 200000 - chances[tier]) < 0.01, "odds shown differ from real odds") end
+end
 check(E.pickGem(0, 1) == 1 and E.pickGem(0.9999999999, 1) == #Config.Gems, "gem roll covers every tier")
 check(E.averageGemValue(3) > E.averageGemValue(1), "luck raises gem value")
 check(E.format(999) == "999" and E.format(1500) == "1.5K" and E.format(2.5e6) == "2.5M", "number formatting")
@@ -58,7 +65,8 @@ local function simulate(taps, seed)
 		end
 		while true do
 			if data.coins >= E.rebirthCost(data.rebirths) then
-				data.coins, data.upgrades = 0, {}
+				data.coins -= E.rebirthCost(data.rebirths)
+				data.upgrades = {}
 				data.rebirths += 1
 				table.insert(rebirths, t / 60)
 				break

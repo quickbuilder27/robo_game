@@ -30,6 +30,7 @@ local sessions: { [Player]: Session } = {}
 local nextGemId = 0
 local rng = Random.new()
 local shuttingDown = false
+local savesRunning = 0 -- the server must not close while this is above 0
 
 local remotes = Instance.new("Folder")
 remotes.Name = "Remotes"
@@ -184,7 +185,7 @@ ActionEvent.OnServerEvent:Connect(function(player: Player, action: any, argument
 	elseif action == "rebirth" then
 		local cost = Economy.rebirthCost(data.rebirths)
 		if data.coins >= cost then
-			data.coins = 0
+			data.coins -= cost -- extra coins are kept
 			data.upgrades = {}
 			data.rebirths += 1
 			Plots.redraw(session.plot, data.rebirths)
@@ -209,16 +210,30 @@ end)
 
 -- Purchases ---------------------------------------------------------------
 
+local function ownsPass(session: Session, id: number): (boolean, boolean)
+	local ok, owns = pcall(function()
+		return MarketplaceService:UserOwnsGamePassAsync(session.player.UserId, id)
+	end)
+	return ok, ok and owns
+end
+
 local function checkPasses(session: Session)
 	for name, id in Config.GamePasses do
 		if id ~= 0 then
-			local ok, owns = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(session.player.UserId, id)
+			task.spawn(function()
+				-- Roblox's check sometimes fails; retry so a paying player is never left without their pass.
+				for attempt = 1, 5 do
+					local ok, owns = ownsPass(session, id)
+					if ok then
+						if owns then
+							session.passes[name] = true
+							session.dirty = true
+						end
+						return
+					end
+					task.wait(attempt * 2)
+				end
 			end)
-			if ok and owns then
-				session.passes[name] = true
-				session.dirty = true
-			end
 		end
 	end
 end
@@ -227,10 +242,23 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: any, 
 	local session = sessions[player]
 	if session and bought then
 		for name, id in Config.GamePasses do
-			if id == passId then
-				session.passes[name] = true
-				session.dirty = true
-				ToastEvent:FireClient(player, "Thank you! Your game pass is active.", 4)
+			if id == passId and not session.passes[name] then
+				-- Cheaters can fake this "finished" message, so ask Roblox who really owns the pass.
+				-- Its answer can lag a little behind a real purchase, hence the retries.
+				for attempt = 0, 6 do
+					task.wait(attempt * 2)
+					if sessions[player] ~= session then
+						return
+					end
+					local _, owns = ownsPass(session, id)
+					if owns then
+						session.passes[name] = true
+						session.dirty = true
+						ToastEvent:FireClient(player, "Thank you! Your game pass is active.", 4)
+						return
+					end
+				end
+				ToastEvent:FireClient(player, "Roblox is still confirming your pass. Rejoin to switch it on.", 4)
 			end
 		end
 	end
@@ -382,7 +410,9 @@ local function onLeave(player: Player)
 	Plots.release(session.plot)
 	recountEveryone()
 	if session.canSave then
+		savesRunning += 1
 		PlayerData.save(player.UserId, session.data, true)
+		savesRunning -= 1
 	end
 end
 
@@ -395,16 +425,12 @@ end
 
 game:BindToClose(function()
 	shuttingDown = true
-	local waiting = 0
 	for player in table.clone(sessions) do
-		waiting += 1
-		task.spawn(function()
-			onLeave(player)
-			waiting -= 1
-		end)
+		task.spawn(onLeave, player)
 	end
+	-- Also covers players who left a moment ago and are still being saved.
 	local deadline = os.clock() + 25
-	while waiting > 0 and os.clock() < deadline do
+	while savesRunning > 0 and os.clock() < deadline do
 		task.wait(0.1)
 	end
 end)
@@ -415,7 +441,14 @@ task.spawn(function()
 		task.wait(60)
 		for player, session in table.clone(sessions) do
 			if session.canSave and sessions[player] == session then
-				task.spawn(PlayerData.save, player.UserId, session.data, false)
+				task.spawn(function()
+					local _, lost = PlayerData.save(player.UserId, session.data, false)
+					if lost and sessions[player] == session then
+						-- Playing on would earn coins that can never be saved.
+						session.canSave = false
+						player:Kick("Your volcano is open in another server. Please rejoin!")
+					end
+				end)
 			end
 		end
 	end

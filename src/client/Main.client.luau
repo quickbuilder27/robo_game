@@ -179,15 +179,16 @@ function draw.Upgrades()
 end
 
 function draw.Gems()
-	local item = row(34)
-	label(item, "Find all 8! Every first find pays bonus coins.", UDim2.fromScale(1, 1), UDim2.new(), 15)
-	for _, gem in Config.Gems do
+	local item = row(50)
+	label(item, "Find all 8! Every first find pays bonus coins.\n% = your chance per gem right now (rounded; Mega Eruptions double your luck)", UDim2.fromScale(1, 1), UDim2.new(), 13)
+	local chances = Economy.gemChances(Economy.luck(state))
+	for tier, gem in Config.Gems do
 		local found = state.index[gem.id]
 		local line = row(44)
 		local dot = make("Frame", { Size = UDim2.fromOffset(26, 26), Position = UDim2.fromOffset(12, 9), BackgroundColor3 = if found then gem.color else GREY }, line)
 		round(dot, 6)
-		label(line, if found then gem.name else "???", UDim2.fromOffset(170, 44), UDim2.fromOffset(52, 0), 20, LEFT)
-		label(line, if found then `x{found}   worth {Economy.format(gem.value)}` else "not found yet", UDim2.fromOffset(160, 44), UDim2.new(1, -170, 0, 0), 15, { TextXAlignment = Enum.TextXAlignment.Right })
+		label(line, if found then gem.name else "???", UDim2.fromOffset(120, 44), UDim2.fromOffset(52, 0), 20, LEFT)
+		label(line, string.format("%.5f%%   %s", chances[tier] * 100, if found then `x{found}   worth {Economy.format(gem.value)}` else "not found"), UDim2.fromOffset(215, 44), UDim2.new(1, -222, 0, 0), 14, { TextXAlignment = Enum.TextXAlignment.Right })
 	end
 end
 
@@ -196,7 +197,7 @@ function draw.Evolve()
 	local nextName = Config.VolcanoNames[math.min(state.rebirths + 2, #Config.VolcanoNames)]
 	local item = row(220)
 	label(item, `Next: {nextName}`, UDim2.new(1, 0, 0, 40), UDim2.fromOffset(0, 10), 26)
-	label(item, `Your volcano grows and every gem is worth x{Economy.rebirthMultiplier(state.rebirths + 1)} forever.\nYour coins and upgrades start over. You keep your gem collection.`,
+	label(item, `Your volcano grows and every gem is worth x{Economy.rebirthMultiplier(state.rebirths + 1)} forever.\nThis costs {Economy.format(cost)} coins and your upgrades start over. You keep your gem collection.`,
 		UDim2.new(1, -24, 0, 84), UDim2.fromOffset(12, 52), 17)
 	local affordable = state.coins >= cost
 	button(item, if affordable then "EVOLVE!" else `{Economy.format(state.coins)} / {Economy.format(cost)}`, UDim2.fromOffset(230, 56), UDim2.new(0.5, -115, 0, 148),
@@ -269,6 +270,7 @@ local function signature(): string
 		local cost = Economy.rebirthCost(state.rebirths)
 		table.insert(parts, if state.coins >= cost then "ready" else Economy.format(state.coins))
 	elseif openName == "Gems" then
+		table.insert(parts, tostring(state.upgrades.luck))
 		for _, gem in Config.Gems do
 			table.insert(parts, tostring(state.index[gem.id]))
 		end
@@ -449,7 +451,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	local heat = (player:GetAttribute("Heat") or 0) :: number
 	heatFill.Size = heatFill.Size:Lerp(UDim2.fromScale(math.clamp(heat / 100, 0, 1), 1), math.min(dt * 12, 1))
-	heatText.Text = `HEAT {heat}%`
+	if state then
+		-- Every volcano erupts by itself; tapping only makes it sooner.
+		local wait = math.ceil((100 - heat) / (Config.PassiveHeat * Economy.heatMultiplier(state)))
+		heatText.Text = if heat >= 100 then "ERUPTING!" else `Erupts in {wait}s  (tap to speed up)`
+	end
 
 	local seconds = (workspace:GetAttribute("MegaSeconds") or 0) :: number
 	megaLabel.Text = if workspace:GetAttribute("MegaOn")

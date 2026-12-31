@@ -6,6 +6,7 @@
     "ServerScriptService": { "Server": { "$path": "src/server" } },
     "StarterPlayer": { "StarterPlayerScripts": { "Client": { "$path": "src/client" } } },
     "Workspace": { "$properties": { "StreamingEnabled": false } },
+    "Players": { "$properties": { "MaxPlayersInternal": 8, "PreferredPlayersInternal": 8 } },
     "Lighting": {
       "$properties": {
         "ClockTime": 18.2,

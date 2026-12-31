@@ -19,7 +19,20 @@ You need a computer (Windows or Mac). Roblox Studio does not run on phones. Menu
 3. On create.roblox.com, open the game and set **maximum players per server to 8**. Small servers feel busy and make friends' volcanoes easy to see.
 4. Play it from the Roblox app on your **phone**. Most players will be on phones.
 
+5. Work through this checklist before going public. If anything fails, stop and tell Claude what you saw.
+   - [ ] The volcano erupts by itself within about 25 seconds, and sooner when you tap.
+   - [ ] Running over gems adds coins, and the number at the top goes up.
+   - [ ] Buying an upgrade takes away the right number of coins.
+   - [ ] Claim the daily gift. It cannot be claimed again the same day.
+   - [ ] Leave, wait a minute, rejoin. Your coins and upgrades are still there.
+   - [ ] Evolve once. The volcano looks different and bigger.
+   - [ ] Play with a friend (Studio's Test tab can also start a local server with 2 players). You each get a volcano and cannot take each other's gems.
+   - [ ] All buttons are easy to press on a phone.
+   - [ ] In Studio, **View > Output** shows no red text.
+
 ## 4. Open it to everyone
+Launch with the shop **off** (it already is). With nothing for sale, there can be no payment problems while you find out whether people like the game.
+
 1. On create.roblox.com, fill in the **content maturity questionnaire** honestly.
 2. Add an icon and at least one thumbnail. Show a huge eruption with gems flying at the camera. This decides whether anyone clicks.
 3. Set the game to **Public**.
@@ -28,16 +41,18 @@ New games are shown first to age-checked players 16 and over. Opening it to all 
 https://en.help.roblox.com/hc/en-us/articles/203313890-How-to-Publish-Public-Experiences-on-Roblox
 
 ## 5. Turn on the shop
-In the game's **Monetization** page, create these. Prices are a starting point to test.
+Do this after a week or so without problems. In the game's **Monetization** page, create these. Prices are a starting point to test.
 
 | Kind | Name | Price (Robux) |
 |---|---|---|
 | Pass | 2x Coins | 149 |
 | Pass | Gem Magnet | 99 |
-| Developer Product | Bag of Coins | 25 |
-| Developer Product | Chest of Coins | 99 |
 
-Each one gets an ID number. Send the four IDs to Claude, or paste them into `src/shared/Config.luau`. The Shop button stays hidden until at least one is set.
+Each one gets an ID number. Send both IDs to Claude, or paste them into `src/shared/Config.luau`. The Shop button stays hidden until at least one is set.
+
+Test each purchase in Studio first: purchases made there are simulated and cost no Robux.
+
+The game can also sell packs of coins, but leave those off. Bought coins could buy luck upgrades that change random gem odds, and Roblox has special rules for that: https://create.roblox.com/docs/production/monetization/paid-random-items
 
 ## 6. Updating the game
 Open the new `.rbxl`, then **File > Publish to Roblox As** and pick your **existing** game. Player progress is kept. Then use **Restart servers** on the dashboard so everyone gets the update.

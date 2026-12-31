@@ -14,7 +14,9 @@ Config.GamePasses = {
 	Magnet = 0,
 } :: { [string]: number }
 -- `minutes` = how many minutes of the buyer's own income the pack is worth.
--- Packs never contain random items, which keeps us clear of the paid-random-item rules.
+-- KEEP THESE OFF (id = 0) FOR NOW. Bought coins can buy Lucky Lava, which changes random gem
+-- odds, so Roblox's "paid random items" rules may apply. Read them before switching packs on:
+-- https://create.roblox.com/docs/production/monetization/paid-random-items
 Config.Products = {
 	{ key = "SmallPack", id = 0, name = "Bag of Coins", minutes = 30, minimum = 2_000 },
 	{ key = "BigPack", id = 0, name = "Chest of Coins", minutes = 240, minimum = 20_000 },
