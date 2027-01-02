@@ -2,39 +2,52 @@
 -- Pure game maths: no Roblox services, so tests/ can run it outside Studio.
 local Config = require(script.Parent.Config)
 
+export type Daily = { day: number, progress: { [string]: number }, claimed: { [string]: boolean } }
 export type Data = {
 	coins: number,
-	rebirths: number,
+	rebirths: number, -- how many times the dragon has grown up
 	upgrades: { [string]: number },
-	index: { [string]: number },
+	index: { [string]: number }, -- treasures ever found
+	birds: { [string]: boolean },
+	bird: string, -- the one following you, "" for none
+	quests: Daily,
+	found: number, -- lifetime treasures, used by the leaderboard
 	streak: number,
 	lastDay: number,
 	lastSeen: number,
 	funnel: number,
-	receipts: { string },
 }
 
 local Economy = {}
 
 function Economy.newData(): Data
 	return {
-		coins = 0, rebirths = 0, upgrades = {}, index = {},
-		streak = 0, lastDay = 0, lastSeen = 0, funnel = 0, receipts = {},
+		coins = 0, rebirths = 0, upgrades = {}, index = {}, birds = {}, bird = "",
+		quests = { day = 0, progress = {}, claimed = {} },
+		found = 0, streak = 0, lastDay = 0, lastSeen = 0, funnel = 0,
 	}
 end
 
--- Fill fields added in later versions so old saves keep working.
-function Economy.migrate(saved: any): Data
-	local data: any = Economy.newData()
-	if type(saved) == "table" then
-		for key, default in data do
-			if type(saved[key]) == type(default) then
-				data[key] = saved[key]
-			end
-		end
+-- Copy only fields of the right type, so old or damaged saves keep working.
+local function repair(default: any, saved: any): any
+	if type(saved) ~= type(default) then
+		return default
 	end
-	return data
+	if type(default) ~= "table" or next(default) == nil then
+		return saved
+	end
+	local result = {}
+	for key, value in default do
+		result[key] = repair(value, saved[key])
+	end
+	return result
 end
+
+function Economy.migrate(saved: any): Data
+	return repair(Economy.newData(), saved)
+end
+
+-- Upgrades -----------------------------------------------------------------
 
 function Economy.level(data: Data, id: string): number
 	return data.upgrades[id] or 0
@@ -55,16 +68,16 @@ function Economy.upgradeCost(id: string, level: number): number
 	return math.floor(upgrade.baseCost * upgrade.growth ^ level)
 end
 
-function Economy.rebirthCost(rebirths: number): number
-	return math.floor(Config.RebirthBaseCost * Config.RebirthGrowth ^ rebirths)
+function Economy.growCost(rebirths: number): number
+	return math.floor(Config.GrowBaseCost * Config.GrowGrowth ^ rebirths)
 end
 
-function Economy.heatMultiplier(data: Data): number
-	return 1 + 0.12 * Economy.level(data, "heat")
+function Economy.itchMultiplier(data: Data): number
+	return 1 + 0.12 * Economy.level(data, "itch")
 end
 
-function Economy.gemCount(data: Data): number
-	return Config.BaseGems + Economy.level(data, "power")
+function Economy.treasureCount(data: Data): number
+	return Config.BaseTreasures + Economy.level(data, "lungs")
 end
 
 function Economy.luck(data: Data): number
@@ -72,26 +85,41 @@ function Economy.luck(data: Data): number
 end
 
 function Economy.walkSpeed(data: Data): number
-	return 18 + 1.4 * Economy.level(data, "boots")
+	return 20 + 1.4 * Economy.level(data, "shoes")
 end
 
-function Economy.rebirthMultiplier(rebirths: number): number
-	return 1 + rebirths
+-- Birds --------------------------------------------------------------------
+
+function Economy.getBird(id: any): Config.Bird?
+	for _, bird in Config.Birds do
+		if bird.id == id then
+			return bird
+		end
+	end
+	return nil
 end
 
-local function gemWeight(tier: number, luck: number): number
-	return Config.Gems[tier].weight * luck ^ (0.5 * (tier - 1))
+-- Coins are multiplied by this before friend and game pass bonuses.
+function Economy.baseMultiplier(data: Data): number
+	local bird = Economy.getBird(data.bird)
+	return (1 + data.rebirths) * (1 + (if bird then bird.bonus else 0))
 end
 
--- roll is 0..1; returns a tier number (index into Config.Gems)
-function Economy.pickGem(roll: number, luck: number): number
+-- Treasure -----------------------------------------------------------------
+
+local function treasureWeight(tier: number, luck: number): number
+	return Config.Treasures[tier].weight * luck ^ (0.5 * (tier - 1))
+end
+
+-- roll is 0..1; returns a tier number (index into Config.Treasures)
+function Economy.pickTreasure(roll: number, luck: number): number
 	local total = 0
-	for tier in Config.Gems do
-		total += gemWeight(tier, luck)
+	for tier in Config.Treasures do
+		total += treasureWeight(tier, luck)
 	end
 	local left = roll * total
-	for tier in Config.Gems do
-		left -= gemWeight(tier, luck)
+	for tier in Config.Treasures do
+		left -= treasureWeight(tier, luck)
 		if left < 0 then
 			return tier
 		end
@@ -99,40 +127,44 @@ function Economy.pickGem(roll: number, luck: number): number
 	return 1
 end
 
--- Real chance (0..1) of each tier, shown to players in the Gems panel.
-function Economy.gemChances(luck: number): { number }
+-- Real chance (0..1) of each tier, shown to players in the Hoard panel.
+function Economy.chances(luck: number): { number }
 	local total, chances = 0, {}
-	for tier in Config.Gems do
-		total += gemWeight(tier, luck)
+	for tier in Config.Treasures do
+		total += treasureWeight(tier, luck)
 	end
-	for tier in Config.Gems do
-		chances[tier] = gemWeight(tier, luck) / total
+	for tier in Config.Treasures do
+		chances[tier] = treasureWeight(tier, luck) / total
 	end
 	return chances
 end
 
-function Economy.averageGemValue(luck: number): number
-	local total, sum = 0, 0
-	for tier, gem in Config.Gems do
-		local weight = gemWeight(tier, luck)
-		total += weight
-		sum += weight * gem.value
+function Economy.averageValue(luck: number): number
+	local sum = 0
+	for tier, chance in Economy.chances(luck) do
+		sum += chance * Config.Treasures[tier].value
 	end
-	return sum / total
+	return sum
 end
 
-function Economy.discoveryBonus(gem: Config.Gem): number
-	return math.min(gem.value * 10, Config.MaxDiscoveryBonus)
+function Economy.discoveryBonus(treasure: Config.Treasure): number
+	return math.min(treasure.value * 10, Config.MaxDiscoveryBonus)
 end
 
--- Coins per minute from passive heat alone. Used for offline pay, daily gifts and coin packs.
+-- Old Grumble's treasure is worth more the bigger your own dragon's lungs are.
+function Economy.megaMultiplier(data: Data): number
+	return Config.MegaValue * Economy.treasureCount(data) / Config.BaseTreasures
+end
+
+-- Gifts, quests, time away --------------------------------------------------
+
+-- Coins per minute without tapping. Used for offline pay, daily gifts and quest rewards.
 function Economy.passivePerMinute(data: Data): number
-	local eruptions = Config.PassiveHeat * Economy.heatMultiplier(data) * 60 / 100
-	return eruptions * Economy.gemCount(data) * Economy.averageGemValue(Economy.luck(data))
-		* Economy.rebirthMultiplier(data.rebirths)
+	local sneezes = Config.PassiveItch * Economy.itchMultiplier(data) * 60 / 100
+	return sneezes * Economy.treasureCount(data) * Economy.averageValue(Economy.luck(data)) * Economy.baseMultiplier(data)
 end
 
-function Economy.packCoins(data: Data, minutes: number, minimum: number): number
+function Economy.minutesOfIncome(data: Data, minutes: number, minimum: number): number
 	return math.floor(math.max(minimum, Economy.passivePerMinute(data) * minutes))
 end
 
@@ -162,7 +194,31 @@ end
 
 function Economy.dailyCoins(data: Data, streak: number): number
 	local day = math.clamp(streak, 1, #Config.DailyBase)
-	return math.floor(math.max(Config.DailyBase[day], Economy.passivePerMinute(data) * 5 * day))
+	return Economy.minutesOfIncome(data, 5 * day, Config.DailyBase[day])
+end
+
+function Economy.questsFor(day: number): { Config.Quest }
+	local list = {}
+	for i = 0, Config.QuestsPerDay - 1 do
+		table.insert(list, Config.Quests[(day + i) % #Config.Quests + 1])
+	end
+	return list
+end
+
+-- Starts a fresh quest list when a new day begins.
+function Economy.rollQuests(data: Data, now: number)
+	local today = Economy.today(now)
+	if data.quests.day ~= today then
+		data.quests = { day = today, progress = {}, claimed = {} }
+	end
+end
+
+function Economy.questDone(data: Data, quest: Config.Quest): boolean
+	return (data.quests.progress[quest.id] or 0) >= quest.goal
+end
+
+function Economy.questCoins(data: Data): number
+	return Economy.minutesOfIncome(data, Config.QuestMinutes, Config.QuestMinimum)
 end
 
 function Economy.format(n: number): string

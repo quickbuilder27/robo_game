@@ -1,0 +1,48 @@
+<!doctype html><meta charset="utf-8">
+<style>@font-face{font-family:Fredoka;src:url(/font.woff2)}body{margin:0;overflow:hidden;background:#8fd0f5;font-family:Fredoka}canvas{position:absolute;left:0;top:0}
+.t{position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;white-space:pre-wrap;line-height:1}</style>
+<script type="importmap">{"imports":{"three":"/three/three.module.js"}}</script>
+<script type="module">
+// Approximates how Roblox would draw dump.json. Colours and layout are faithful; lighting is only similar.
+import * as T from 'three'
+const q=new URLSearchParams(location.search), d=await (await fetch(q.get('file'))).json()
+const W=innerWidth,H=innerHeight, r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
+r.setPixelRatio(devicePixelRatio);r.setSize(W,H);r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;document.body.append(r.domElement)
+const s=new T.Scene();s.background=new T.Color(0x8fd0f5);s.fog=new T.Fog(0xb5def5,200,900)
+s.add(new T.HemisphereLight(0xffffff,0xb7c7a0,2.1));const sun=new T.DirectionalLight(0xfff3dd,2.2);sun.position.set(-90,170,-70)
+sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);Object.assign(sun.shadow.camera,{left:-200,right:200,top:200,bottom:-200,far:500});sun.shadow.bias=-.0006;sun.shadow.normalBias=.3;s.add(sun)
+const box=new T.BoxGeometry(1,1,1),ball=new T.SphereGeometry(.5,28,20),cyl=new T.CylinderGeometry(.5,.5,1,40).rotateZ(Math.PI/2)
+const mat=c=>new T.Matrix4().set(c[3],c[4],c[5],c[0],c[6],c[7],c[8],c[1],c[9],c[10],c[11],c[2],0,0,0,1)
+function add(cf,size,color,shape='Block',neon=false,alpha=1){const c=new T.Color().setRGB(...color,T.SRGBColorSpace)
+ const m=new T.Mesh(shape=='Ball'?ball:shape=='Cylinder'?cyl:box,neon?new T.MeshBasicMaterial({color:c}):new T.MeshStandardMaterial({color:c,roughness:.75}))
+ if(alpha<1){m.material.transparent=true;m.material.opacity=alpha}m.matrixAutoUpdate=false;m.matrix=mat(cf).scale(new T.Vector3(...size));m.castShadow=!neon&&alpha==1;m.receiveShadow=true;s.add(m)}
+for(const p of d.parts)add(p.cf,p.size,p.color,p.shape,p.neon,p.alpha)
+const mul=(cf,x,y,z)=>{const v=new T.Vector3(x,y,z).applyMatrix4(mat(cf));return [v.x,v.y,v.z,...cf.slice(3)]}
+d.people.forEach((c,i)=>{const shirt=[[.2,.45,.9],[.95,.4,.6],[.3,.75,.5]][i%3],skin=[.96,.8,.6],leg=[.2,.22,.35]
+ add(mul(c,0,0,0),[2,2,1],shirt);add(mul(c,0,1.65,0),[1.3,1.3,1.3],skin);for(const k of[-1,1]){add(mul(c,1.5*k,0,0),[1,2,1],skin);add(mul(c,.5*k,-2,0),[1,2,1],leg)}add(mul(c,0,2.25,0),[1.5,.5,1.5],[.35,.2,.12])})
+const cam=new T.PerspectiveCamera(+(q.get('fov')||70),W/H,.5,2000);cam.matrixAutoUpdate=false
+if(q.get('cam')){const v=q.get('cam').split(',').map(Number),out=new T.Vector3(...d.plot).setY(0).normalize(),side=new T.Vector3(-out.z,0,out.x),c=new T.Vector3(...d.plot)
+ const pt=(f,l,y)=>c.clone().addScaledVector(out,f).addScaledVector(side,l).setY(y)
+ cam.matrixAutoUpdate=true;cam.position.copy(pt(v[0],v[1],v[2]));cam.lookAt(pt(v[3],v[4],v[5]));cam.updateMatrix()}else cam.matrix=mat(d.camera.cf)
+cam.updateMatrixWorld(true);r.render(s,cam)
+const css=c=>`rgb(${c.map(v=>Math.round(v*255))})`, el=(p)=>{const e=document.createElement('div');e.className='t';p.append(e);return e}
+if(!q.has('nolabels'))for(const t of d.texts){const v=new T.Vector3(...t.at),dist=v.distanceTo(new T.Vector3().setFromMatrixPosition(cam.matrixWorld));v.project(cam);if(v.z>1||dist>260)continue
+ const px=H/(2*dist*Math.tan(cam.fov*Math.PI/360)),w=t.studs[0]*px+t.pixels[0],h=t.studs[1]*px+t.pixels[1],e=el(document.body),n=t.text.split('\n'),long=Math.max(...n.map(x=>x.length))
+ Object.assign(e.style,{left:(v.x+1)/2*W-w/2+'px',top:(1-v.y)/2*H-h/2+'px',width:w+'px',height:h+'px',color:css(t.color),fontSize:(t.studs[0]?Math.min(h/n.length*.95,w/long*1.75):22)+'px',whiteSpace:'pre',WebkitTextStroke:'3px #2d234b',paintOrder:'stroke fill'});e.textContent=t.text}
+const L=v=>`calc(${v[0]*100}% + ${v[1]}px)`,Y=v=>`calc(${v[2]*100}% + ${v[3]}px)`
+function gui(n,parent,list){let box=parent
+ if(n.size){const e=el(parent);box=e;Object.assign(e.style,{width:L(n.size),height:Y(n.size),zIndex:n.z,background:n.bgAlpha?css(n.bg):'none'})
+  if(n.bgAlpha<1&&n.bgAlpha>0)e.style.background=css(n.bg).replace(')',`,${n.bgAlpha})`).replace('rgb','rgba')
+  if(list){e.style.position='relative';e.style.flexShrink=0;e.style.order=n.order}else{e.style.left=L(n.pos);e.style.top=Y(n.pos);e.style.transform=`translate(${-n.anchor[0]*100}%,${-n.anchor[1]*100}%)`}
+  if(n.text){const x=document.createElement('span');x.textContent=n.text;x.style.cssText='position:relative;width:100%';e.append(x);Object.assign(e.style,{fontSize:n.textSize*.9+'px',color:css(n.textColor)});x.style.textAlign=n.align.toLowerCase();if(n.stroke>.3){x.style.webkitTextStroke=`${1+2*n.stroke}px #2d234b`;x.style.paintOrder='stroke fill'}
+   e.dataset.text=n.text}}
+ n.children=Array.isArray(n.children)?n.children:[];const has=c=>n.children.find(x=>x.class==c),li=has('UIListLayout'),pad=has('UIPadding'),co=has('UICorner'),st=has('UIStroke'),sc=has('UIScale')
+ if(co)box.style.borderRadius=co.radius+'px';if(st)box.style.boxShadow=`0 0 0 ${st.thickness}px ${css(st.color)}`
+ if(sc){box.style.transform=`scale(${sc.scale})`;box.style.transformOrigin='0 0'}
+ if(li)Object.assign(box.style,{flexDirection:'column',justifyContent:'flex-start',gap:li.gap+'px',overflow:n.class=='ScrollingFrame'?'hidden':'visible'});if(pad)box.style.padding=pad.pad.map(x=>x+'px').join(' ')
+ n.children.forEach(c=>c.size&&gui(c,box,!!li))}
+if(!q.has('nogui')){const g=document.createElement('div');g.style.cssText='position:absolute;inset:0;z-index:99';document.body.append(g);d.gui.children.forEach(c=>gui(c,g,false))}
+if(q.has('title')){const e=el(document.body),[x,y,size,turn]=q.get('at').split(',').map(Number);e.textContent=q.get('title')
+ Object.assign(e.style,{left:x*W+'px',top:y*H+'px',transform:`translate(-50%,-50%) rotate(${turn}deg)`,fontSize:size*H+'px',whiteSpace:'pre',color:'#ffe15a',WebkitTextStroke:size*H*.17+'px #2d234b',paintOrder:'stroke fill',zIndex:200})}
+await document.fonts.load('20px Fredoka');document.title='ready'
+</script>

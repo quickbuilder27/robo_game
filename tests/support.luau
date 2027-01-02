@@ -39,6 +39,7 @@ local methods = {
 	ClearAllChildren = function(self) self._children = {} end,
 	SetAttribute = function(self, k, v) self._attributes[k] = v end,
 	GetAttribute = function(self, k) return self._attributes[k] end,
+	GetChildren = function(self) return self._children end,
 	FireClient = function(self, _, ...) table.insert(self.sent, { ... }) end,
 	FireAllClients = function(self, ...) table.insert(self.sent, { ... }) end,
 	PivotTo = function(self, cf) self:FindFirstChild("HumanoidRootPart").Position = cf.Position end,
@@ -60,7 +61,7 @@ Fake.__newindex = function(self, key, value)
 end
 
 -- Fake save system, shared by every pretend server. Values are deep-copied like the real one.
-local disk = {}
+local disk, board = {}, {}
 local control = { saveBroken = false, saveDelay = 0, passCheck = function() return false end }
 local function copy(v)
 	if type(v) ~= "table" then return v end
@@ -77,14 +78,24 @@ local function startServer(serverId)
 	Players.PlayerAdded, Players.PlayerRemoving = signal(), signal()
 	local online = {}
 	Players.GetPlayers = function() return online end
-	Players.GetPlayerByUserId = function(_, id) for _, p in online do if p.UserId == id then return p end end return nil end
+	Players.GetNameFromUserIdAsync = function(_, id) return "Tester" .. id end
 	services.Players = Players
 	services.ReplicatedStorage = new("ReplicatedStorage")
 	services.HttpService = { GenerateGUID = function() return serverId end }
 	services.RunService = { IsStudio = function() return false end }
 	services.AnalyticsService = { LogOnboardingFunnelStepEvent = function() end }
 	services.MarketplaceService = { PromptGamePassPurchaseFinished = signal(), UserOwnsGamePassAsync = function(_, _, id) return control.passCheck(id) end }
-	services.DataStoreService = { GetDataStore = function()
+	services.DataStoreService = { GetOrderedDataStore = function()
+		return {
+			SetAsync = function(_, key, value) if control.saveBroken then error("down") end board[key] = value end,
+			GetSortedAsync = function() return { GetCurrentPage = function()
+				local page = {}
+				for key, value in board do table.insert(page, { key = key, value = value }) end
+				table.sort(page, function(a, b) return a.value > b.value end)
+				return page
+			end } end,
+		}
+	end, GetDataStore = function()
 		return { UpdateAsync = function(_, key, fn)
 			if control.saveDelay > 0 then task.wait(control.saveDelay) end
 			if control.saveBroken then error("save system down") end
@@ -105,17 +116,23 @@ local function startServer(serverId)
 	local function run(path, script)
 		local scope = table.clone(env) -- flat copy: the loader only sees direct keys
 		scope.script = script
-		return luau.load(luau.compile(fs.readFile(path)), { debugName = path, environment = scope })
+		local source = fs.readFile(path)
+		if path:find("Main.server") then -- let tests reach the live sessions
+			source = source:gsub("local sessions: [^\n]+= {}\n", "%0TEST_SESSIONS(sessions)\n", 1)
+		end
+		return luau.load(luau.compile(source), { debugName = path, environment = scope })
 	end
+	local debug = {}
 	env = {
+		TEST_SESSIONS = function(live) debug.sessions = live end,
 		game = {
 			GetService = function(_, name) return assert(services[name], "no fake for " .. name) end,
 			BindToClose = function(_, fn) table.insert(closing, fn) end,
 		},
 		workspace = new("Workspace"),
 		Instance = { new = new },
-		Vector3 = roblox.Vector3, Vector2 = roblox.Vector2, CFrame = roblox.CFrame,
-		Color3 = roblox.Color3, ColorSequence = roblox.ColorSequence, NumberRange = roblox.NumberRange, UDim2 = roblox.UDim2, Enum = setmetatable({ ProductPurchaseDecision = { NotProcessedYet = "no", PurchaseGranted = "yes" } }, { __index = function(_, k) return roblox.Enum[k] end }),
+		Vector3 = roblox.Vector3, Vector2 = roblox.Vector2, CFrame = require("./cframe"),
+		Color3 = roblox.Color3, ColorSequence = roblox.ColorSequence, NumberRange = roblox.NumberRange, UDim2 = roblox.UDim2, UDim = roblox.UDim, Enum = roblox.Enum,
 		Random = { new = function() return { NextNumber = function(_, a, b) return if a then a + math.random() * (b - a) else math.random() end } end },
 		task = task,
 		warn = function() end,
@@ -131,20 +148,25 @@ local function startServer(serverId)
 	shared.Parent = services.ReplicatedStorage
 	module("Config", "src/shared/Config.luau").Parent = shared
 	module("Economy", "src/shared/Economy.luau").Parent = shared
+	module("Dragon", "src/shared/Dragon.luau").Parent = shared
 	local server = new("Folder")
 	module("PlayerData", "src/server/PlayerData.luau").Parent = server
 	module("Plots", "src/server/Plots.luau").Parent = server
+	module("Leaderboard", "src/server/Leaderboard.luau").Parent = server
+	local world, boardPart = new("Folder"), new("Part")
+	world.Name, boardPart.Name = "World", "Board"
+	boardPart.Parent = world
+	world.Parent = env.workspace
 	local main = new("Script")
 	main.Parent = server
 
 	local config = env.require(shared.Config)
-	config.Products[1].id = 777
 	config.GamePasses.DoubleCoins = 555
 	local thread = task.spawn(run("src/server/Main.server.luau", main))
 	task.wait(0.1)
 	local remotes = services.ReplicatedStorage.Remotes
 
-	local api = { remotes = remotes, config = config, economy = env.require(shared.Economy), market = services.MarketplaceService, workspace = env.workspace }
+	local api = { remotes = remotes, config = config, economy = env.require(shared.Economy), market = services.MarketplaceService, workspace = env.workspace, debug = debug.sessions }
 	function api.join(id)
 		local p = new("Player")
 		p.UserId, p.DisplayName, p.CharacterAdded = id, "Tester" .. id, signal()
@@ -168,6 +190,13 @@ local function startServer(serverId)
 		table.remove(online, table.find(online, p))
 		Players.PlayerRemoving.fire(p)
 	end
+	-- Test-only money: the save tables are reached through the state the server sends.
+	function api.give(p, amount)
+		remotes.State.sent = {}
+		api.debug[p].data.coins += amount
+		api.debug[p].dirty = true
+		task.wait(0.2)
+	end
 	function api.skip(seconds) clockOffset += seconds end
 	function api.state() local sent = remotes.State.sent return sent[#sent] and sent[#sent][1] end
 	function api.crash() pcall(task.cancel, thread) end
@@ -175,4 +204,4 @@ local function startServer(serverId)
 	return api
 end
 
-return { startServer = startServer, check = check, disk = disk, control = control }
+return { startServer = startServer, check = check, disk = disk, board = board, control = control }

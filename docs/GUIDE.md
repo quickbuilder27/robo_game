@@ -1,73 +1,66 @@
-# From zero to a live Roblox game
+# Put your game on Roblox
 
-You need a computer (Windows or Mac). Roblox Studio does not run on phones. Menu names move around now and then; if one does not match, look for the closest name.
+You need a Windows or Mac computer. Roblox changes its menus now and then; if a name doesn't match, look for the closest one.
 
-## 1. Accounts (start this first, checks can take time)
-1. Make a free account at roblox.com. Use your real birth date.
-2. Verify your email and turn on 2-Step Verification.
-3. In account settings, complete the age check / ID verification. Creators 18+ need ID verification to publish publicly.
+## Step 1. Get your account ready (10 minutes, plus waiting)
+1. On roblox.com, sign in and open **Settings**.
+2. Add and verify your **email**, and turn on **2-Step Verification**.
+3. Do the **age check / ID verification**. People 18 and over need it before a game can be public.
 
-## 2. Play it on your computer
-1. Install Roblox Studio from create.roblox.com and sign in.
-2. Open `FeedYourVolcano.rbxl`. You will see an empty island with an orange pad: the volcanoes appear when the game starts.
-3. Press **Play** (F5). Choose Play, not **Run**: Run starts the game without your character. Tap STOKE or press E, then run over the gems. Press **Stop** when done.
-4. A yellow "[Save]" warning is normal until step 3 below.
+## Step 2. Try the game (5 minutes)
+1. Open **Roblox Studio** and sign in.
+2. Open the file `TickleTheDragon.rbxl`. You should see an island with a big purple dragon.
+3. Press **Play** (F5). Not "Run": Run starts the game without your character.
+4. Tap **TICKLE!** or press **E** until your dragon sneezes. Run over the treasure.
+5. Press **Stop**.
 
-## 3. Put it on Roblox (private)
-1. **File > Publish to Roblox**, name it "Feed Your Volcano", and create it.
-2. In the game's settings, under Security, turn on **Enable Studio Access to API Services**. Progress now saves in Studio too.
-3. On create.roblox.com, open the game and set **maximum players per server to 8**. Small servers feel busy and make friends' volcanoes easy to see.
-4. Play it from the Roblox app on your **phone**. Most players will be on phones.
+A yellow message that starts with `[Save]` is normal at this point.
 
-5. Work through this checklist before going public. If anything fails, stop and tell Claude what you saw.
-   - [ ] The volcano erupts by itself within about 25 seconds, and sooner when you tap.
-   - [ ] Running over gems adds coins, and the number at the top goes up.
-   - [ ] Buying an upgrade takes away the right number of coins.
-   - [ ] Claim the daily gift. It cannot be claimed again the same day.
-   - [ ] Leave, wait a minute, rejoin. Your coins and upgrades are still there.
-   - [ ] Evolve once. The volcano looks different and bigger.
-   - [ ] Play with a friend (Studio's Test tab can also start a local server with 2 players). You each get a volcano and cannot take each other's gems.
-   - [ ] All buttons are easy to press on a phone.
-   - [ ] In Studio, **View > Output** shows no red text.
+## Step 3. Upload it, still private (5 minutes)
+1. In Studio, choose **File > Publish to Roblox**.
+2. Name it **Tickle the Dragon** and press **Create**. Only you can play it for now.
+3. Open the game's settings in Studio, choose **Security**, and turn on **Enable Studio Access to API Services**. Progress now saves.
+4. Publish once more with **File > Publish to Roblox**.
 
-## 4. Open it to everyone
-Launch with the shop **off** (it already is). With nothing for sale, there can be no payment problems while you find out whether people like the game.
+## Step 4. Check these before anyone else plays
+Play it on your computer, then from the Roblox app on your phone.
 
-1. On create.roblox.com, fill in the **content maturity questionnaire** honestly.
-2. Add an icon and at least one thumbnail. Show a huge eruption with gems flying at the camera. This decides whether anyone clicks.
-3. Set the game to **Public**.
+- [ ] I can see my character and my dragon.
+- [ ] The dragon sneezes by itself in about 25 seconds, and sooner when I tickle.
+- [ ] Running over treasure adds coins.
+- [ ] Buying an upgrade takes the right number of coins.
+- [ ] I claim the daily gift, and cannot claim it twice.
+- [ ] I leave, wait one minute, and join again. My coins are still there.
+- [ ] After about 4 minutes, Old Grumble sneezes in the middle.
+- [ ] The buttons are easy to press on my phone.
+- [ ] In Studio, **View > Output** shows no red text while I play.
 
-New games are shown first to age-checked players 16 and over. Opening it to all ages has extra requirements (2-Step Verification, either a refundable 1,000 Robux fee or two months of Roblox Plus/Premium, and enough engaged players). Read the current rules before paying anything:
+If one fails, stop and send Claude a screenshot. You can also invite up to 10 Roblox friends as **early testers** before the game is public.
+
+## Step 5. Make the page look good
+On create.roblox.com, open your game:
+1. Add the icon and the two thumbnails from the `store` folder.
+2. Copy the name and description from `store/LISTING.md`.
+3. Set the **server size to 8 players**. The game copes with more, but 8 feels best.
+
+## Step 6. Go public
+1. Find the **publish / audience settings** and choose players **16 and over**.
+2. Roblox asks whether the game contains age-restricted content. For this game the honest answer is **no**. If it shows you a longer questionnaire, the answers are in `docs/REVIEW.md`.
+3. Set the game to **Public**. Done!
+
+Share the link with friends first. The first real players tell us what to improve.
+
+Reaching players under 16 has extra conditions, which can include a refundable fee. Wait until the game does well, and read the current rules before paying:
 https://en.help.roblox.com/hc/en-us/articles/203313890-How-to-Publish-Public-Experiences-on-Roblox
 
-## 5. Turn on the shop
-Do this after a week or so without problems. In the game's **Monetization** page, create these. Prices are a starting point to test.
+## Updating the game later
+Open the new file, choose **File > Publish to Roblox As**, and pick your **existing** game. Players keep their progress. Changes you make by hand in Studio are replaced by the next file, so ask for them instead.
 
-| Kind | Name | Price (Robux) |
-|---|---|---|
-| Pass | 2x Coins | 149 |
-| Pass | Gem Magnet | 99 |
+## Every week
+Send Claude these numbers from your game's **Analytics** page: the onboarding funnel, average session time, Day 1 and Day 7 retention, and how often people click your icon.
 
-Each one gets an ID number. Send both IDs to Claude, or paste them into `src/shared/Config.luau`. The Shop button stays hidden until at least one is set.
+## Later: turn on the shop
+Keep the shop off until the game has run for a week without problems. Then, on the **Monetization** page, create two passes: **2x Coins** (try 149 Robux) and **Treasure Magnet** (try 99 Robux). Send Claude the two ID numbers. Test purchases inside Studio cost nothing.
 
-Test each purchase in Studio first: purchases made there are simulated and cost no Robux.
-
-The game can also sell packs of coins, but leave those off. Bought coins could buy luck upgrades that change random gem odds, and Roblox has special rules for that: https://create.roblox.com/docs/production/monetization/paid-random-items
-
-## 6. Updating the game
-Open the new `.rbxl`, then **File > Publish to Roblox As** and pick your **existing** game. Player progress is kept. Then use **Restart servers** on the dashboard so everyone gets the update.
-
-Anything you change inside Studio is overwritten by the next file, so ask for changes in `src/` instead.
-
-## 7. Weekly check-in
-Copy these from the dashboard's Analytics page:
-
-| Number | What it tells us |
-|---|---|
-| Onboarding funnel (Joined, First eruption, First gem, First upgrade, First rebirth) | Where new players give up |
-| Average session length | Whether the first 10 minutes are fun |
-| Day 1 and Day 7 retention | Whether people come back |
-| Icon/thumbnail click rate | Whether the picture works |
-| Paying users and revenue | Whether the shop is worth it |
-
-Fix them in that order. Do not spend on ads until people come back the next day.
+## If Roblox asks you to delete a player's data
+Roblox sometimes sends a "right to erasure" message with a player's ID number. This is a legal duty, so don't ignore it. The game keeps two records per player: `player_<ID>` in the data store `DragonSave_v1`, and `<ID>` in the ordered data store `TopHunters_v1`. Delete both, or ask Claude for the exact steps.

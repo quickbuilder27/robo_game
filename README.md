@@ -1,18 +1,22 @@
-# Feed Your Volcano
+# Tickle the Dragon
 
-A Roblox game. Stoke your volcano until it erupts, grab the gems before they cool, upgrade, evolve.
+A Roblox game. Tickle your dragon until it sneezes out the treasure it swallowed, grab it, and grow your hatchling into a legend.
 
-- **Play or publish it:** open `build/FeedYourVolcano.rbxl` in Roblox Studio. Steps are in [docs/GUIDE.md](docs/GUIDE.md).
-- **Change numbers, prices and gems:** `src/shared/Config.luau`
+- **Play or publish it:** open `build/TickleTheDragon.rbxl` in Roblox Studio and follow [docs/GUIDE.md](docs/GUIDE.md).
+- **Store page:** icon, thumbnails and text are in `store/`.
+- **What was checked, and what wasn't:** [docs/REVIEW.md](docs/REVIEW.md)
+- **Change numbers, prices and treasure:** `src/shared/Config.luau`
 
 ## For developers
 
-Built with [Rojo](https://rojo.space) 7.5 and tested with [Lune](https://github.com/lune-org/lune) 0.10. The `.rbxl` is generated: edit `src/`, never the built file.
+Built with [Rojo](https://rojo.space) 7.5, tested with [Lune](https://github.com/lune-org/lune) 0.10. `assets/World.rbxm` and the `.rbxl` are generated: edit `tools/build_map.luau` and `src/`.
 
 ```bash
-rojo build default.project.json -o build/FeedYourVolcano.rbxl
+lune run tools/build_map && rojo build default.project.json -o build/TickleTheDragon.rbxl
 ```
 
+Run each of `economy`, `server`, `abuse`, `outage` and `client`:
+
 ```bash
-lune run tests/economy && lune run tests/server && lune run tests/client && lune run tests/abuse && lune run tests/outage
+lune run tests/server
 ```

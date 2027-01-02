@@ -1,5 +1,5 @@
 {
-  "name": "Feed Your Volcano",
+  "name": "Tickle the Dragon",
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
@@ -13,181 +13,66 @@
       }
     },
     "StarterPlayer": {
+      "$properties": {
+        "CameraMinZoomDistance": 10,
+        "CameraMaxZoomDistance": 90
+      },
       "StarterPlayerScripts": {
         "Client": {
           "$path": "src/client"
         }
-      },
-      "$properties": {
-        "CameraMinZoomDistance": 10,
-        "CameraMaxZoomDistance": 90
       }
     },
     "Workspace": {
       "$properties": {
         "StreamingEnabled": false
       },
-      "Island": {
-        "$className": "Part",
-        "$properties": {
-          "Anchored": true,
-          "Shape": "Cylinder",
-          "Size": [
-            4,
-            330,
-            330
-          ],
-          "CFrame": {
-            "CFrame": {
-              "position": [
-                0,
-                -2,
-                0
-              ],
-              "orientation": [
-                [
-                  0,
-                  -1,
-                  0
-                ],
-                [
-                  1,
-                  0,
-                  0
-                ],
-                [
-                  0,
-                  0,
-                  1
-                ]
-              ]
-            }
-          },
-          "Color": [
-            0.2902,
-            0.2431,
-            0.2824
-          ],
-          "Material": "Slate",
-          "TopSurface": "Smooth",
-          "BottomSurface": "Smooth"
-        }
-      },
-      "Plaza": {
-        "$className": "Part",
-        "$properties": {
-          "Anchored": true,
-          "Shape": "Cylinder",
-          "Size": [
-            0.6,
-            36,
-            36
-          ],
-          "CFrame": {
-            "CFrame": {
-              "position": [
-                0,
-                0.1,
-                0
-              ],
-              "orientation": [
-                [
-                  0,
-                  -1,
-                  0
-                ],
-                [
-                  1,
-                  0,
-                  0
-                ],
-                [
-                  0,
-                  0,
-                  1
-                ]
-              ]
-            }
-          },
-          "Color": [
-            0.4314,
-            0.3529,
-            0.4118
-          ],
-          "Material": "Cobblestone",
-          "TopSurface": "Smooth",
-          "BottomSurface": "Smooth"
-        }
-      },
-      "LavaSea": {
-        "$className": "Part",
-        "$properties": {
-          "Anchored": true,
-          "CanCollide": false,
-          "Size": [
-            2000,
-            2,
-            2000
-          ],
-          "Position": [
-            0,
-            -14,
-            0
-          ],
-          "Color": [
-            0.92,
-            0.31,
-            0.1
-          ],
-          "Material": "Neon"
-        }
-      },
-      "SpawnPad": {
-        "$className": "SpawnLocation",
-        "$properties": {
-          "Anchored": true,
-          "Size": [
-            12,
-            1,
-            12
-          ],
-          "Position": [
-            0,
-            0.6,
-            0
-          ],
-          "Color": [
-            1,
-            0.67,
-            0.24
-          ],
-          "Material": "Neon",
-          "Duration": 0,
-          "Neutral": true
-        }
+      "World": {
+        "$path": "assets/World.rbxm"
       }
     },
     "Lighting": {
       "$properties": {
-        "ClockTime": 18.2,
-        "Brightness": 2.2,
+        "ClockTime": 14,
+        "Brightness": 2.5,
         "Ambient": [
-          0.42,
-          0.36,
-          0.48
+          0.5,
+          0.48,
+          0.55
         ],
         "OutdoorAmbient": [
-          0.5,
-          0.42,
-          0.52
+          0.58,
+          0.56,
+          0.62
         ],
-        "FogColor": [
-          0.36,
-          0.22,
-          0.32
-        ],
-        "FogStart": 250,
-        "FogEnd": 1100
+        "GlobalShadows": true
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Density": 0.25,
+          "Offset": 0.1,
+          "Color": [
+            0.8,
+            0.9,
+            1
+          ],
+          "Decay": [
+            0.6,
+            0.75,
+            0.95
+          ],
+          "Haze": 1,
+          "Glare": 0
+        }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.4,
+          "Size": 20,
+          "Threshold": 1.6
+        }
       }
     }
   }

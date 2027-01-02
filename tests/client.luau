@@ -1,12 +1,9 @@
--- Runs the REAL screen code and map builder using Roblox's own property database,
--- so a misspelled property or a broken button fails here instead of in the game.
--- It cannot judge how things LOOK: only a playtest in Studio can.
+-- Presses every button, opens every panel, and checks dragons, treasure, birds and camera.
 -- Run with: lune run tests/client
-local luau = require("@lune/luau")
-local fs = require("@lune/fs")
-local task = require("@lune/task")
 local process = require("@lune/process")
-local roblox = require("@lune/roblox")
+local fs = require("@lune/fs")
+local ui = require("./screen")(844, 390)
+local roblox, Config, V = ui.roblox, ui.Config, ui.roblox.Vector3.new
 
 local function check(ok, name)
 	if not ok then
@@ -15,205 +12,153 @@ local function check(ok, name)
 	end
 	print("ok   " .. name)
 end
+local function last(i) return ui.sent[#ui.sent][i] end
+Config.GamePasses.DoubleCoins, Config.GamePasses.Magnet = 11, 12
 
-local signals = {}
-local function signalFor(instance, name)
-	for _, entry in signals do
-		if entry.instance == instance and entry.name == name then return entry.signal end
+-- Nests and dragons
+ui.plots.build()
+local plot = ui.plots.claim(ui.player)
+for rebirths = 0, 30 do
+	ui.plots.redraw(plot, rebirths)
+	for _ = 1, 60 do
+		local spot = ui.plots.landingSpot(plot, math.random)
+		assert(((spot - plot.center) * V(1, 0, 1)).Magnitude < Config.PlotRadius, "treasure landed off the nest")
+		assert(((spot - plot.dragonAt.Position) * V(1, 0, 1)).Magnitude > plot.clear - 0.01, "treasure landed under the dragon")
 	end
-	local handlers = {}
-	local signal = {
-		Connect = function(_, fn) table.insert(handlers, fn) end,
-		fire = function(...) for _, fn in handlers do fn(...) end end,
-	}
-	table.insert(signals, { instance = instance, name = name, signal = signal })
-	return signal
 end
-local sent = {}
-local function event(class, name)
-	roblox.implementProperty(class, name, function(self) return signalFor(self, name) end)
-end
-event("GuiButton", "Activated")
-event("RemoteEvent", "OnClientEvent")
-roblox.implementMethod("Instance", "GetPropertyChangedSignal", function(self, name) return signalFor(self, "Changed" .. name) end)
-roblox.implementMethod("Instance", "GetAttributeChangedSignal", function(self, name) return signalFor(self, "Attr" .. name) end)
-roblox.implementMethod("Instance", "WaitForChild", function(self, name) return assert(self:FindFirstChild(name), "missing " .. name) end)
-roblox.implementMethod("RemoteEvent", "FireServer", function(self, ...) table.insert(sent, { self.Name, ... }) end)
-roblox.implementMethod("Sound", "Play", function() end)
+check(true, "treasure always lands on the nest, never under the dragon, at every size")
+ui.plots.redraw(plot, 0)
+local dragon = ui.workspace.Plots.Plot1.Dragon
+local nose = dragon.Head.Nose.CFrame.Position
+check((nose - plot.nose).Magnitude < 2, "treasure comes out of the dragon's nose")
+check((plot.spawn.Position - nose).Magnitude < (plot.spawn.Position - dragon.Body.CFrame.Position).Magnitude, "the dragon faces its player")
+local grumbleNose = ui.workspace.World.Grumble.Head.Nose.CFrame.Position
+check((grumbleNose - V(0, 14.5, -13) * Config.GrumbleScale).Magnitude < 5, "Old Grumble sneezes from his nose")
 
--- Lune 0.10's CFrame.lookAt is mirrored front to back, so use the textbook version.
-local function lookAt(from, to)
-	local back = (from - to).Unit
-	local right = roblox.Vector3.new(0, 1, 0):Cross(back).Unit
-	local up = back:Cross(right)
-	return roblox.CFrame.new(from.X, from.Y, from.Z, right.X, up.X, back.X, right.Y, up.Y, back.Y, right.Z, up.Z, back.Z)
-end
-for _, way in { roblox.Vector3.new(0, 0, -1), roblox.Vector3.new(1, 0, 0), roblox.Vector3.new(0.6, 0, 0.8) } do
-	assert((lookAt(roblox.Vector3.zero, way).LookVector - way).Magnitude < 1e-4, "test lookAt is wrong")
-end
-local FixedCFrame = { new = roblox.CFrame.new, Angles = roblox.CFrame.Angles, lookAt = lookAt }
+ui.start()
+check(ui.sent[1][1] == "Action" and ui.sent[1][2] == "ready", "screen loads and asks for data")
+ui.press("Upgrades")
+check(not ui.shows("Itchy Nose"), "buttons are safe before the data arrives")
+ui.state({ coins = 20, index = { boot = 3 } })
+ui.step(0.1)
+check(ui.shows("Tap TICKLE until"), "new players get a first hint")
+ui.press("TICKLE!")
+check(last(1) == "Tickle", "TICKLE reaches the server")
+local before = #ui.sent
+ui.key(roblox.Enum.KeyCode.E)
+check(#ui.sent == before + 1, "the E key tickles too")
 
-local new = roblox.Instance.new
-local function named(class, name, parent)
-	local item = new(class)
-	item.Name = name
-	item.Parent = parent
-	return item
-end
-local game = new("DataModel")
-local replicated = game:GetService("ReplicatedStorage")
-local workspace = game:GetService("Workspace")
-local shared = named("Folder", "Shared", replicated)
-local remotes = named("Folder", "Remotes", replicated)
-for _, name in { "State", "Erupt", "Collect", "Toast", "Stoke", "Action" } do named("RemoteEvent", name, remotes) end
-local player = named("Folder", "Me", nil)
-local pretend = {}
-roblox.implementProperty("Folder", "Character", function() return pretend.character end)
-local playerGui = named("Folder", "PlayerGui", player)
+ui.press("Upgrades")
+local buy = ui.find("15")
+ui.state({ coins = 21 })
+ui.workspace:SetAttribute("MegaSeconds", 125)
+ui.step(0.5)
+check(ui.find("15") == buy, "buttons are not replaced while coins tick up")
+check(ui.shows("Old Grumble sneezes in 2:05"), "Old Grumble's countdown shows")
+ui.press("15")
+check(last(2) == "buy" and last(3) == "itch", "buying an upgrade reaches the server")
+ui.press("25")
+check(last(3) == "itch", "upgrades you cannot afford do nothing")
+ui.state({ coins = 21, upgrades = { itch = 1, lungs = 25 } })
+ui.step(0.5)
+check(ui.shows("Itchy Nose  Lv 1") and ui.find("MAX") ~= nil, "panel updates after buying")
 
-local input, prompts, frame = signalFor(player, "input"), {}, signalFor(player, "frame")
-local services = {
-	Debris = { AddItem = function() end },
-	MarketplaceService = {
-		PromptGamePassPurchase = function(_, _, id) table.insert(prompts, id) end,
-		PromptProductPurchase = function(_, _, id) table.insert(prompts, id) end,
-	},
-	Players = { LocalPlayer = player, MaxPlayers = 8 },
-	ReplicatedStorage = replicated,
-	RunService = { RenderStepped = frame },
-	SoundService = game:GetService("SoundService"),
-	TweenService = { Create = function() return { Play = function() end } end },
-	UserInputService = { InputBegan = input },
-}
-local env, modules = nil, {}
-local function run(path, script)
-	local scope = table.clone(env)
-	scope.script = script
-	-- There is no real screen here, so pretend to be a phone.
-	local source = fs.readFile(path):gsub("gui%.AbsoluteSize\n", "Vector2.new(844, 390)\n")
-	return luau.load(luau.compile(source), { debugName = path, environment = scope })()
-end
-local paths = { Config = "src/shared/Config.luau", Economy = "src/shared/Economy.luau" }
-for name in paths do named("ModuleScript", name, shared) end
-env = {
-	task = task,
-	game = { GetService = function(_, name) return assert(services[name], "no fake for " .. name) end },
-	workspace = workspace, Instance = roblox.Instance, Enum = roblox.Enum,
-	Vector3 = roblox.Vector3, Vector2 = roblox.Vector2, CFrame = FixedCFrame, Color3 = roblox.Color3,
-	ColorSequence = roblox.ColorSequence, NumberRange = roblox.NumberRange,
-	UDim = roblox.UDim, UDim2 = roblox.UDim2, TweenInfo = { new = function() return {} end },
-	require = function(module)
-		modules[module.Name] = modules[module.Name] or run(paths[module.Name], module)
-		return modules[module.Name]
-	end,
-}
-local Config = env.require(shared.Config)
-Config.GamePasses.DoubleCoins = 11
-Config.Products[1].id = 22
+ui.state({ coins = 6000, birds = { sparrow = true }, bird = "sparrow" })
+ui.press("Birds")
+check(ui.find("With you") ~= nil, "birds panel shows who is with you")
+ui.press("5.0K")
+check(last(2) == "bird" and last(3) == "parrot", "buying a bird reaches the server")
+ui.press("Hoard")
+check(ui.shows("not found yet") and ui.shows("63."), "hoard shows treasures with their odds")
 
-local plots = run("src/server/Plots.luau", nil)
-plots.build()
-for rebirths = 0, 12 do
-	local plot = assert(plots.claim({ DisplayName = "Tester" }))
-	plots.redraw(plot, rebirths)
-	assert(plot.innerRadius < Config.PlotSize / 2 - 8, "volcano leaves no room for gems")
-	plots.release(plot)
-end
-for i = 1, 8 do check(workspace.Map["Volcano" .. i]:FindFirstChild("Crater") ~= nil, "free plot " .. i .. " has a wild volcano") end
-check(#workspace.Map:GetChildren() == 16, "map builds, and volcanoes redraw at every evolution")
+local quests = ui.Economy.questsFor(3)
+ui.state({ dailyReady = false, streak = 2, quests = { day = 3, progress = { [quests[1].id] = quests[1].goal }, claimed = {} } })
+ui.press("Daily")
+check(ui.shows("Streak: 2"), "daily panel shows the streak")
+ui.press("CLAIM")
+check(last(2) == "quest" and last(3) == quests[1].id, "quest claim reaches the server")
+ui.state({ dailyReady = true })
+ui.step(0.5)
+ui.press("CLAIM")
+check(last(2) == "daily", "gift claim reaches the server")
+ui.state({ coins = 1e6, funnel = 4 })
+ui.press("Grow Up")
+ui.press("GROW UP!")
+check(last(2) == "grow", "growing up reaches the server")
+ui.press("Shop")
+ui.press("View")
+check((ui.prompts[1] == 11 or ui.prompts[1] == 12) and #ui.prompts == 1, "shop opens Roblox's own purchase window")
+ui.press("Invite +10%")
+check(ui.prompts[2] == "invite", "friends can be invited")
+ui.press("X")
 
-run("src/client/Main.client.luau", nil)
-check(sent[1][1] == "Action" and sent[1][2] == "ready", "screen loads and asks for data")
-
-local function findButton(text)
-	for _, item in playerGui:GetDescendants() do
-		if item.ClassName == "TextButton" and item.Text == text then return item end
-	end
-	return nil
-end
-local function press(text)
-	local target = findButton(text)
-	check(target ~= nil, "button exists: " .. text)
-	signalFor(target, "Activated").fire()
-end
-local function hasText(text)
-	for _, item in playerGui:GetDescendants() do
-		if item.ClassName == "TextLabel" and item.Text:find(text, 1, true) then return true end
-	end
-	return false
-end
-local state = {
-	coins = 20, rebirths = 0, upgrades = {}, index = { quartz = 3 }, streak = 0, funnel = 1,
-	dailyReady = true, dailyStreak = 1, multiplier = 1, passes = {},
-}
-local stateEvent = signalFor(remotes.State, "OnClientEvent")
-stateEvent.fire(state)
-check(hasText("Tap STOKE to make"), "new players get a first hint")
-press("STOKE!")
-check(sent[#sent][1] == "Stoke", "STOKE reaches the server")
-press("Upgrades")
-local buy = findButton("15")
-state = table.clone(state)
-state.coins = 21
-stateEvent.fire(state)
-workspace:SetAttribute("MegaSeconds", 125)
-task.wait(0.4)
-frame.fire(0.016)
-check(findButton("15") == buy, "buttons are not replaced while coins tick up")
-check(hasText("Mega Eruption in 2:05"), "Mega countdown shows")
-press("15")
-check(sent[#sent][2] == "buy" and sent[#sent][3] == "heat", "buying an upgrade reaches the server")
-state = table.clone(state)
-state.upgrades = { heat = 1 }
-stateEvent.fire(state)
-task.wait(0.4)
-frame.fire(0.016)
-check(hasText("Hotter Core  Lv 1"), "panel updates after buying")
-press("Gems")
-check(hasText("Quartz") and hasText("???") and hasText("63."), "collection shows found and missing gems, with odds")
-press("Gift")
-press("CLAIM")
-check(sent[#sent][2] == "daily", "gift claim reaches the server")
-state = table.clone(state)
-state.coins, state.funnel = 1e6, 4
-stateEvent.fire(state)
-press("Evolve")
-press("EVOLVE!")
-check(sent[#sent][2] == "rebirth", "evolve reaches the server")
-press("Shop")
-press("View")
-check(#prompts == 1, "shop opens the Roblox purchase window")
-
+-- Treasure
 local drawn = {}
-for tier = 1, #Config.Gems do
-	drawn[tier] = { id = tier, tier = tier, position = roblox.Vector3.new(tier, 0, 0), flight = 1 }
+for tier = 1, 8 do drawn[tier] = { id = tier, tier = tier, position = V(tier, 2, 0), flight = 1 } end
+ui.fire("Sneeze", ui.player, plot.nose, drawn)
+ui.step(0.1)
+local effects = ui.workspace.Effects
+local function treasures()
+	local count = 0
+	for _, part in effects:GetChildren() do
+		if part:IsA("BasePart") and part.Transparency == 0 then count += 1 end
+	end
+	return count
 end
-signalFor(remotes.Erupt, "OnClientEvent").fire(player, roblox.Vector3.new(0, 15, 0), drawn, false)
-frame.fire(0.016)
-check(#workspace.GemVisuals:GetChildren() == #Config.Gems, "erupted gems are drawn")
-signalFor(remotes.Collect, "OnClientEvent").fire({}, { { id = 1, coins = 1 } })
-check(#workspace.GemVisuals:GetChildren() == #Config.Gems - 1, "collected gems disappear")
-signalFor(remotes.Toast, "OnClientEvent").fire("Hello", 3)
--- The place file itself: ground and spawn must exist before any script runs
-local place = roblox.deserializePlace(fs.readFile("build/FeedYourVolcano.rbxl"))
-local world = place:GetService("Workspace")
-check(world.Island.Anchored and world.Island.Size.X == 4 and world.Island.Size.Y == 330 and world.Island.CFrame.RightVector.Y > 0.99, "island lies flat in the place file")
-check(world.SpawnPad.ClassName == "SpawnLocation" and world.SpawnPad.Anchored, "spawn pad is in the place file")
+check(treasures() == 8, "sneezed treasure is drawn")
+ui.fire("Collect", {}, { { id = 1, coins = 1 } })
+check(treasures() == 7, "collected treasure disappears")
+ui.step(27)
+check(treasures() == 0, "old treasure vanishes")
+ui.fire("Sneeze", nil, grumbleNose, drawn)
+ui.step(0.1)
+check(treasures() == 8, "Old Grumble's treasure is drawn for everyone")
+for i = 1, 5 do ui.fire("Toast", "Message " .. i, 3) end
+check(not ui.shows("Message 2") and ui.shows("Message 5"), "messages never pile up")
 
--- Camera ends up behind the character, facing its volcano
-local avatar = named("Model", "Avatar", workspace)
-local torso = named("Part", "HumanoidRootPart", avatar)
-named("Humanoid", "Humanoid", avatar)
-local plot = plots.claim({ DisplayName = "Tester" })
-torso.CFrame = plot.spawn
-torso.Position = plot.spawn.Position
-local camera = named("Camera", "Cam", workspace)
-pretend.character = avatar
-workspace.CurrentCamera = camera
-player:SetAttribute("PlotCenter", plot.center)
-signalFor(player, "AttrArrivals").fire()
-local look = camera.CFrame.LookVector
-check(look:Dot((torso.Position - camera.CFrame.Position).Unit) > 0.85, "camera points at your character")
-check(look:Dot((plot.center + roblox.Vector3.new(0, 7, 0) - camera.CFrame.Position).Unit) > 0.99, "camera points at your volcano")
+-- Dragon heads move but never drift away
+ui.player:SetAttribute("Meter", 100)
+ui.step(3)
+ui.plots.redraw(plot, 1)
+ui.step(0.2)
+ui.player:SetAttribute("Meter", 0)
+ui.step(30)
+local moved = (ui.workspace.Plots.Plot1.Dragon.Head.Nose.CFrame.Position - plot.nose).Magnitude
+check(ui.workspace.Plots.Plot1.Dragon.Solid.Sign.Enabled == false and ui.workspace.Plots.Plot2.Dragon.Solid.Sign.Enabled, "only your own name tag is hidden")
+check(moved < 2.5, "the head returns to its place, also after growing up")
+
+-- Bird and camera
+local torso = ui.character(ui.player, plot.spawn)
+ui.player:SetAttribute("Bird", "parrot")
+ui.step(1)
+local bird = effects:FindFirstChild("Bird")
+check(bird ~= nil and (bird.Core.CFrame.Position - torso.Position).Magnitude < 8, "the bird flies next to you")
+ui.player:SetAttribute("Bird", "owl")
+ui.step(0.2)
+local birds = 0
+for _, item in effects:GetChildren() do if item.Name == "Bird" then birds += 1 end end
+check(birds == 1, "changing birds swaps them")
+
+local camera = ui.named("Camera", "Cam", ui.workspace)
+ui.workspace.CurrentCamera = camera
+ui.player:SetAttribute("PlotCenter", plot.center)
+ui.arrive()
+local look, eye = camera.CFrame.LookVector, camera.CFrame.Position
+check(look:Dot((torso.Position - eye).Unit) > 0.85, "camera points at your character")
+check(look:Dot((torso.Position - eye).Unit) > 0.98, "your character is in the middle of the screen")
+check(look:Dot((plot.center + V(0, 7, 0) - eye).Unit) > 0.95, "camera points at your dragon")
+
+-- The finished file
+local place = roblox.deserializePlace(fs.readFile("build/TickleTheDragon.rbxl"))
+local world = place:GetService("Workspace").World
+check(world.Island.Anchored and world.Island.CFrame.RightVector.Y > 0.99, "island lies flat in the finished file")
+check(world.SpawnPad.ClassName == "SpawnLocation" and world.SpawnPad.Anchored, "spawn pad is in the finished file")
+local board = world.Board.CFrame
+check(board.LookVector:Dot((V(0, 12, 0) - board.Position).Unit) > 0.99, "the leaderboard faces the middle")
+for _, part in world:GetDescendants() do
+	if part:IsA("BasePart") then assert(part.Anchored, part.Name .. " would fall down") end
+end
+check(true, "nothing in the world can fall down")
+check(place:GetService("ServerScriptService").Server.Main.Source == fs.readFile("src/server/Main.server.luau"), "finished file contains the latest code")
 print("All screen checks passed.")
 process.exit(0)

@@ -1,34 +1,40 @@
 --!strict
--- Everything the player sees: buttons, panels, flying gems, sounds.
+-- Everything the player sees: buttons, panels, flying treasure, sneezing dragons, birds, sounds.
+-- Nothing here can change coins: it only asks the server and draws the answers.
 local Debris = game:GetService("Debris")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SocialService = game:GetService("SocialService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")) :: any
-local Economy = require(ReplicatedStorage.Shared:WaitForChild("Economy")) :: any
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config")) :: any
+local Economy = require(Shared:WaitForChild("Economy")) :: any
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local StateEvent = remotes:WaitForChild("State") :: RemoteEvent
-local EruptEvent = remotes:WaitForChild("Erupt") :: RemoteEvent
+local SneezeEvent = remotes:WaitForChild("Sneeze") :: RemoteEvent
 local CollectEvent = remotes:WaitForChild("Collect") :: RemoteEvent
 local ToastEvent = remotes:WaitForChild("Toast") :: RemoteEvent
-local StokeEvent = remotes:WaitForChild("Stoke") :: RemoteEvent
+local TickleEvent = remotes:WaitForChild("Tickle") :: RemoteEvent
 local ActionEvent = remotes:WaitForChild("Action") :: RemoteEvent
 
 local player = Players.LocalPlayer
 local state: any = nil
 
-local DARK = Color3.fromRGB(38, 28, 42)
-local PANEL = Color3.fromRGB(56, 42, 62)
-local ORANGE = Color3.fromRGB(255, 120, 30)
-local GREEN = Color3.fromRGB(60, 190, 90)
-local GREY = Color3.fromRGB(100, 90, 105)
+local INK = Color3.fromRGB(45, 35, 75)
+local PANEL = Color3.fromRGB(84, 66, 138)
+local ROW = Color3.fromRGB(60, 46, 102)
+local ORANGE = Color3.fromRGB(255, 140, 40)
+local GREEN = Color3.fromRGB(50, 180, 85)
+local GREY = Color3.fromRGB(120, 112, 145)
+local RED = Color3.fromRGB(225, 70, 75)
 local WHITE = Color3.new(1, 1, 1)
+local YELLOW = Color3.fromRGB(255, 225, 90)
 
 -- Small UI helpers ---------------------------------------------------------
 
@@ -49,7 +55,7 @@ local function label(parent: Instance, text: string, size: UDim2, position: UDim
 	local item = make("TextLabel", {
 		Text = text, Size = size, Position = position, TextSize = textSize,
 		BackgroundTransparency = 1, Font = Enum.Font.FredokaOne, TextColor3 = WHITE,
-		TextStrokeTransparency = 0.6, TextWrapped = true,
+		TextStrokeColor3 = INK, TextStrokeTransparency = 0.5, TextWrapped = true,
 	}, parent)
 	for name, value in extra or {} do
 		item[name] = value
@@ -63,73 +69,81 @@ local function button(parent: Instance, text: string, size: UDim2, position: UDi
 		Font = Enum.Font.FredokaOne, TextColor3 = WHITE, AutoButtonColor = true, TextWrapped = true,
 	}, parent)
 	round(item, 12)
-	make("UIStroke", { Color = DARK, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, item)
+	make("UIStroke", { Color = INK, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, item)
 	item.Activated:Connect(onClick)
 	return item
 end
 
+-- Sounds that come with Roblox itself, so there is no music or audio licence to worry about.
 local function sound(id: string, volume: number): Sound
 	return make("Sound", { SoundId = id, Volume = volume }, SoundService)
 end
 local pickupSound = sound("rbxasset://sounds/electronicpingshort.wav", 0.35)
-local boomSound = sound("rbxasset://sounds/collide.wav", 0.7)
+local sneezeSound = sound("rbxasset://sounds/collide.wav", 0.7)
 local clickSound = sound("rbxasset://sounds/clickfast.wav", 0.4)
 
 -- Screen layout ------------------------------------------------------------
 
-local gui = make("ScreenGui", { Name = "VolcanoGui", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, player:WaitForChild("PlayerGui"))
-local root = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, gui)
+local gui = make("ScreenGui", { Name = "DragonGui", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, player:WaitForChild("PlayerGui"))
+local root = make("Frame", { Name = "Root", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, gui)
 
--- The layout is designed for a 600px tall screen, then scaled to fit phones and TVs.
+-- The layout is designed for a 560px tall screen, then scaled to fit phones and TVs.
 local uiScale = make("UIScale", {}, root)
 local function rescale()
 	local size = gui.AbsoluteSize
 	if size.X < 1 or size.Y < 1 then
 		return
 	end
-	local scale = math.clamp(math.min(size.Y / 600, size.X / 620), 0.5, 1.6)
+	local scale = math.clamp(math.min(size.Y / 560, size.X / 620), 0.5, 1.6)
 	uiScale.Scale = scale
 	root.Size = UDim2.fromScale(1 / scale, 1 / scale)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 rescale()
 
-local coinLabel = label(root, "Loading...", UDim2.fromOffset(320, 38), UDim2.new(0.5, -160, 0, 4), 34, { TextColor3 = Color3.fromRGB(255, 220, 80) })
-local bonusLabel = label(root, "", UDim2.fromOffset(320, 18), UDim2.new(0.5, -160, 0, 40), 16)
-local megaLabel = label(root, "", UDim2.fromOffset(360, 24), UDim2.new(0.5, -180, 0, 60), 19, { TextColor3 = Color3.fromRGB(255, 170, 90) })
-local hintLabel = label(root, "", UDim2.fromOffset(460, 34), UDim2.new(0.5, -230, 1, -196), 24, { TextColor3 = Color3.fromRGB(255, 245, 160), TextStrokeTransparency = 0 })
+local coinLabel = label(root, "Waking your dragon...", UDim2.fromOffset(400, 38), UDim2.new(0.5, -200, 0, 4), 34, { TextColor3 = YELLOW, TextStrokeTransparency = 0 })
+local bonusLabel = label(root, "", UDim2.fromOffset(360, 18), UDim2.new(0.5, -180, 0, 41), 16, { TextStrokeTransparency = 0 })
+local megaLabel = label(root, "", UDim2.fromOffset(400, 24), UDim2.new(0.5, -200, 0, 60), 19, { TextStrokeTransparency = 0 })
+local hintLabel = label(root, "", UDim2.fromOffset(480, 34), UDim2.new(0.5, -240, 1, -190), 24, { TextColor3 = YELLOW, TextStrokeTransparency = 0 })
 
-local heatBar = make("Frame", { Size = UDim2.fromOffset(280, 24), Position = UDim2.new(0.5, -140, 1, -152), BackgroundColor3 = DARK }, root)
-round(heatBar, 12)
-local heatFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = ORANGE }, heatBar)
-round(heatFill, 12)
-local heatText = label(heatBar, "HEAT", UDim2.fromScale(1, 1), UDim2.new(), 16)
+local BAR = UDim2.fromOffset(300, 26)
+local meterBar = make("Frame", { Size = BAR, Position = UDim2.new(0.5, 0, 1, -138), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = INK }, root)
+round(meterBar, 13)
+local meterFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = ORANGE }, meterBar)
+round(meterFill, 13)
+local meterText = label(meterBar, "", UDim2.fromScale(1, 1), UDim2.new(), 16)
 
-local function stoke()
-	StokeEvent:FireServer()
+local jiggle = 0
+local function tickle()
+	TickleEvent:FireServer()
 	clickSound:Play()
-	heatBar.Size = UDim2.fromOffset(292, 28)
-	TweenService:Create(heatBar, TweenInfo.new(0.12), { Size = UDim2.fromOffset(280, 24) }):Play()
+	jiggle = 1
+	meterBar.Size = UDim2.fromOffset(314, 30)
+	TweenService:Create(meterBar, TweenInfo.new(0.12), { Size = BAR }):Play()
 end
-button(root, "STOKE!", UDim2.fromOffset(200, 76), UDim2.new(0.5, -100, 1, -118), ORANGE, 36, stoke)
-label(root, "tap fast, or press E", UDim2.fromOffset(200, 18), UDim2.new(0.5, -100, 1, -36), 14)
+button(root, "TICKLE!", UDim2.fromOffset(210, 76), UDim2.new(0.5, -105, 1, -116), ORANGE, 38, tickle)
+label(root, if UserInputService.KeyboardEnabled then "tap fast, or press E" else "tap fast!", UDim2.fromOffset(210, 18), UDim2.new(0.5, -105, 1, -34), 15, { TextStrokeTransparency = 0 })
 UserInputService.InputBegan:Connect(function(input: InputObject, typing: boolean)
 	if not typing and (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonX) then
-		stoke()
+		tickle()
 	end
 end)
 
 -- Pop-up messages
-local toastBox = make("Frame", { Size = UDim2.fromOffset(440, 160), Position = UDim2.new(0.5, -220, 0, 92), BackgroundTransparency = 1 }, root)
+local toastBox = make("Frame", { Size = UDim2.fromOffset(460, 160), Position = UDim2.new(0.5, -230, 0, 92), BackgroundTransparency = 1 }, root)
 make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, toastBox)
 local toastCount = 0
+local toasts: { Instance } = {}
 local function toast(text: string, tier: number)
 	toastCount += 1
-	local item = label(toastBox, text, UDim2.fromOffset(440, 38), UDim2.new(), 19, {
-		BackgroundTransparency = 0.15, BackgroundColor3 = DARK, LayoutOrder = toastCount,
-		TextColor3 = Config.Gems[tier].color,
+	local item = label(toastBox, text, UDim2.fromOffset(460, 40), UDim2.new(), 17, {
+		BackgroundTransparency = 0.1, BackgroundColor3 = INK, LayoutOrder = toastCount, TextColor3 = Config.Treasures[tier].color:Lerp(WHITE, 0.45),
 	})
 	round(item, 10)
+	table.insert(toasts, item)
+	if #toasts > 3 then -- never cover the game with messages
+		(table.remove(toasts, 1) :: Instance):Destroy()
+	end
 	Debris:AddItem(item, 5)
 end
 ToastEvent.OnClientEvent:Connect(toast)
@@ -137,114 +151,129 @@ ToastEvent.OnClientEvent:Connect(toast)
 -- Panels -------------------------------------------------------------------
 
 local openName: string? = nil
-local panel = make("Frame", { Size = UDim2.fromOffset(420, 390), Position = UDim2.new(0.5, -210, 0.5, -205), BackgroundColor3 = PANEL, Visible = false, ZIndex = 5 }, root)
+local panel = make("Frame", { Name = "Panel", Size = UDim2.fromOffset(430, 340), Position = UDim2.new(0.5, -215, 0, 84), BackgroundColor3 = PANEL, Visible = false, ZIndex = 5, Active = true }, root)
 round(panel, 16)
-make("UIStroke", { Color = ORANGE, Thickness = 3 }, panel)
-local panelTitle = label(panel, "", UDim2.fromOffset(330, 44), UDim2.fromOffset(16, 4), 28, { TextXAlignment = Enum.TextXAlignment.Left })
+make("UIStroke", { Color = INK, Thickness = 4 }, panel)
+local panelTitle = label(panel, "", UDim2.fromOffset(330, 44), UDim2.fromOffset(18, 5), 28, { TextXAlignment = Enum.TextXAlignment.Left })
 local body = make("ScrollingFrame", {
 	Size = UDim2.new(1, -24, 1, -64), Position = UDim2.fromOffset(12, 52), BackgroundTransparency = 1,
-	BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	BorderSizePixel = 0, ScrollBarThickness = 8, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 }, panel)
 make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, body)
-make("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingTop = UDim.new(0, 4), PaddingRight = UDim.new(0, 10) }, body)
+make("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingTop = UDim.new(0, 4), PaddingRight = UDim.new(0, 12), PaddingBottom = UDim.new(0, 4) }, body)
 
 local order = 0
 local function row(height: number): Frame
 	order += 1
-	local item = make("Frame", { Size = UDim2.new(1, 0, 0, height), BackgroundColor3 = DARK, LayoutOrder = order }, body)
+	local item = make("Frame", { Size = UDim2.new(1, 0, 0, height), BackgroundColor3 = ROW, LayoutOrder = order }, body)
 	round(item, 10)
 	return item
 end
 local LEFT = { TextXAlignment = Enum.TextXAlignment.Left }
+
+-- The common row: title, small print, one button on the right.
+local function offer(title: string, small: string, action: string, enabled: boolean, onClick: () -> ()): Frame
+	local item = row(66)
+	label(item, title, UDim2.new(1, -146, 0, 28), UDim2.fromOffset(12, 7), 20, LEFT)
+	label(item, small, UDim2.new(1, -146, 0, 22), UDim2.fromOffset(12, 36), 15, LEFT)
+	button(item, action, UDim2.fromOffset(112, 46), UDim2.new(1, -122, 0, 10), if enabled then GREEN else GREY, 19, function()
+		if enabled then
+			clickSound:Play()
+			onClick()
+		end
+	end)
+	return item
+end
+
+local function closePanel()
+	openName = nil
+	panel.Visible = false
+end
 
 local draw: { [string]: () -> () } = {}
 
 function draw.Upgrades()
 	for _, upgrade in Config.Upgrades do
 		local level = state.upgrades[upgrade.id] or 0
-		local cost = Economy.upgradeCost(upgrade.id, level)
-		local item = row(68)
-		label(item, `{upgrade.name}  Lv {level}`, UDim2.new(1, -140, 0, 30), UDim2.fromOffset(12, 6), 20, LEFT)
-		label(item, upgrade.blurb, UDim2.new(1, -140, 0, 24), UDim2.fromOffset(12, 36), 15, LEFT)
 		local maxed = level >= upgrade.max
-		local affordable = not maxed and state.coins >= cost
-		button(item, if maxed then "MAX" else Economy.format(cost), UDim2.fromOffset(108, 46), UDim2.new(1, -118, 0, 11),
-			if affordable then GREEN else GREY, 20, function()
-				if affordable then
-					clickSound:Play()
-					ActionEvent:FireServer("buy", upgrade.id)
-				end
+		local cost = Economy.upgradeCost(upgrade.id, level)
+		offer(`{upgrade.name}  Lv {level}`, upgrade.blurb, if maxed then "MAX" else Economy.format(cost), not maxed and state.coins >= cost, function()
+			ActionEvent:FireServer("buy", upgrade.id)
+		end)
+	end
+end
+
+function draw.Birds()
+	label(row(30), "Birds help you tickle. Yours forever, even when you grow up!", UDim2.fromScale(1, 1), UDim2.new(), 14)
+	for _, bird in Config.Birds do
+		local owned = state.birds[bird.id]
+		local active = state.bird == bird.id
+		offer(bird.name, `+{math.floor(bird.bonus * 100 + 0.5)}% coins while it follows you`,
+			if active then "With you" elseif owned then "Choose" else Economy.format(bird.cost),
+			not active and (owned or state.coins >= bird.cost), function()
+				ActionEvent:FireServer("bird", bird.id)
 			end)
 	end
 end
 
-function draw.Gems()
-	local item = row(50)
-	label(item, "Find all 8! Every first find pays bonus coins.\n% = your chance per gem right now (rounded; Mega Eruptions double your luck)", UDim2.fromScale(1, 1), UDim2.new(), 13)
-	local chances = Economy.gemChances(Economy.luck(state))
-	for tier, gem in Config.Gems do
-		local found = state.index[gem.id]
+function draw.Hoard()
+	label(row(50), "Find all 8! Every first find pays bonus coins.\n% = your dragon's chance per treasure right now (rounded)", UDim2.fromScale(1, 1), UDim2.new(), 13)
+	local chances = Economy.chances(Economy.luck(state))
+	for tier, treasure in Config.Treasures do
+		local found = state.index[treasure.id]
 		local line = row(44)
-		local dot = make("Frame", { Size = UDim2.fromOffset(26, 26), Position = UDim2.fromOffset(12, 9), BackgroundColor3 = if found then gem.color else GREY }, line)
-		round(dot, 6)
-		label(line, if found then gem.name else "???", UDim2.fromOffset(120, 44), UDim2.fromOffset(52, 0), 20, LEFT)
-		label(line, string.format("%.5f%%   %s", chances[tier] * 100, if found then `x{found}   worth {Economy.format(gem.value)}` else "not found"), UDim2.fromOffset(215, 44), UDim2.new(1, -222, 0, 0), 14, { TextXAlignment = Enum.TextXAlignment.Right })
+		local dot = make("Frame", { Size = UDim2.fromOffset(26, 26), Position = UDim2.fromOffset(12, 9), BackgroundColor3 = if found then treasure.color else GREY }, line)
+		round(dot, if treasure.shape == "Block" then 5 else 13)
+		label(line, if found then treasure.name else "???", UDim2.fromOffset(140, 44), UDim2.fromOffset(50, 0), 18, LEFT)
+		label(line, string.format("%.5f%%\n%s", chances[tier] * 100, if found then `found {found}, worth {Economy.format(treasure.value)}` else "not found yet"),
+			UDim2.fromOffset(180, 44), UDim2.new(1, -190, 0, 0), 14, { TextXAlignment = Enum.TextXAlignment.Right })
 	end
 end
 
-function draw.Evolve()
-	local cost = Economy.rebirthCost(state.rebirths)
-	local nextName = Config.VolcanoNames[math.min(state.rebirths + 2, #Config.VolcanoNames)]
-	local item = row(220)
-	label(item, `Next: {nextName}`, UDim2.new(1, 0, 0, 40), UDim2.fromOffset(0, 10), 26)
-	label(item, `Your volcano grows and every gem is worth x{Economy.rebirthMultiplier(state.rebirths + 1)} forever.\nThis costs {Economy.format(cost)} coins and your upgrades start over. You keep your gem collection.`,
-		UDim2.new(1, -24, 0, 84), UDim2.fromOffset(12, 52), 17)
-	local affordable = state.coins >= cost
-	button(item, if affordable then "EVOLVE!" else `{Economy.format(state.coins)} / {Economy.format(cost)}`, UDim2.fromOffset(230, 56), UDim2.new(0.5, -115, 0, 148),
-		if affordable then GREEN else GREY, 24, function()
-			if affordable then
-				ActionEvent:FireServer("rebirth")
-				openName = nil
-				panel.Visible = false
-			end
-		end)
-end
-
-function draw.Gift()
-	local item = row(200)
-	label(item, if state.dailyReady then `Day {state.dailyStreak} gift is ready!` else "Come back tomorrow!", UDim2.new(1, 0, 0, 40), UDim2.fromOffset(0, 10), 26)
-	label(item, `Your streak: {state.streak} day(s). Gifts grow every day up to day 7. Miss a day and the streak restarts.`, UDim2.new(1, -24, 0, 60), UDim2.fromOffset(12, 54), 17)
-	button(item, if state.dailyReady then "CLAIM" else "Claimed", UDim2.fromOffset(200, 54), UDim2.new(0.5, -100, 0, 130), if state.dailyReady then GREEN else GREY, 24, function()
-		if state.dailyReady then
-			ActionEvent:FireServer("daily")
+draw["Grow Up"] = function()
+	local cost = Economy.growCost(state.rebirths)
+	local nextSkin = Config.Skins[math.min(state.rebirths + 1, #Config.Skins - 1) + 1]
+	local item = row(232)
+	label(item, `Next: {nextSkin.name}`, UDim2.new(1, 0, 0, 40), UDim2.fromOffset(0, 10), 26)
+	label(item, `Your dragon gets bigger and all treasure is worth x{state.rebirths + 2} instead of x{state.rebirths + 1}, forever!\n\nCosts {Economy.format(cost)} coins. Upgrades start over. You keep extra coins, your birds and your hoard.`,
+		UDim2.new(1, -24, 0, 104), UDim2.fromOffset(12, 50), 16)
+	local ready = state.coins >= cost
+	button(item, if ready then "GROW UP!" else `{Economy.format(state.coins)} / {Economy.format(cost)}`, UDim2.fromOffset(230, 54), UDim2.new(0.5, -115, 0, 164), if ready then GREEN else GREY, 24, function()
+		if ready then
+			ActionEvent:FireServer("grow")
+			closePanel()
 		end
 	end)
 end
 
-local PASS_TEXT = { DoubleCoins = { "2x Coins", "Double every gem, forever" }, Magnet = { "Gem Magnet", "Pick up gems from far away" } }
+function draw.Daily()
+	offer(if state.dailyReady then `Day {state.dailyStreak} gift` else "Come back tomorrow!",
+		if state.dailyReady then "Bigger every day, up to day 7" else `Streak: {state.streak}. Don't miss a day!`,
+		if state.dailyReady then "CLAIM" else "Claimed", state.dailyReady, function()
+			ActionEvent:FireServer("daily")
+		end)
+	label(row(30), `Today's quests  -  each pays {Economy.format(Economy.questCoins(state))} coins`, UDim2.fromScale(1, 1), UDim2.new(), 16)
+	for _, quest in Economy.questsFor(state.quests.day) do
+		local progress = state.quests.progress[quest.id] or 0
+		local done = Economy.questDone(state, quest)
+		local claimed = state.quests.claimed[quest.id]
+		offer(string.format(quest.text, quest.goal), `{progress} / {quest.goal}`,
+			if claimed then "Done!" elseif done then "CLAIM" else "Not yet", done and not claimed, function()
+				ActionEvent:FireServer("quest", quest.id)
+			end)
+	end
+end
+
+local PASS_TEXT = { DoubleCoins = { "2x Coins", "Double every treasure, forever" }, Magnet = { "Treasure Magnet", "Pick things up from far away" } }
+local PASS_ORDER = { "DoubleCoins", "Magnet" }
 local shopOpen = false
 function draw.Shop()
-	for name, id in Config.GamePasses do
+	for _, name in PASS_ORDER do
+		local id = Config.GamePasses[name]
 		if id ~= 0 then
-			local item = row(68)
-			label(item, PASS_TEXT[name][1], UDim2.new(1, -140, 0, 30), UDim2.fromOffset(12, 6), 20, LEFT)
-			label(item, PASS_TEXT[name][2], UDim2.new(1, -140, 0, 24), UDim2.fromOffset(12, 36), 15, LEFT)
 			local owned = state.passes[name]
-			button(item, if owned then "Owned" else "View", UDim2.fromOffset(108, 46), UDim2.new(1, -118, 0, 11), if owned then GREY else GREEN, 20, function()
-				if not owned then
-					MarketplaceService:PromptGamePassPurchase(player, id)
-				end
-			end)
-		end
-	end
-	for _, product in Config.Products do
-		if product.id ~= 0 then
-			local item = row(68)
-			local coins = Economy.packCoins(state, product.minutes, product.minimum)
-			label(item, product.name, UDim2.new(1, -140, 0, 30), UDim2.fromOffset(12, 6), 20, LEFT)
-			label(item, `+{Economy.format(coins)} coins`, UDim2.new(1, -140, 0, 24), UDim2.fromOffset(12, 36), 15, LEFT)
-			button(item, "View", UDim2.fromOffset(108, 46), UDim2.new(1, -118, 0, 11), GREEN, 20, function()
-				MarketplaceService:PromptProductPurchase(player, product.id)
+			offer(PASS_TEXT[name][1], PASS_TEXT[name][2], if owned then "Owned" else "View", not owned, function()
+				MarketplaceService:PromptGamePassPurchase(player, id) -- Roblox shows the price and asks to confirm
 			end)
 		end
 	end
@@ -252,31 +281,46 @@ end
 for _, id in Config.GamePasses do
 	shopOpen = shopOpen or id ~= 0
 end
-for _, product in Config.Products do
-	shopOpen = shopOpen or product.id ~= 0
-end
 
 -- A panel is rebuilt only when what it shows has changed. Rebuilding on every coin
 -- would destroy buttons under the player's finger and swallow their taps.
 local shown = ""
 local function signature(): string
-	local parts = { openName or "", tostring(state.rebirths), tostring(state.dailyReady), tostring(state.streak) }
+	local parts = { openName or "", tostring(state.rebirths) }
+	local function add(value: any)
+		table.insert(parts, tostring(value))
+	end
 	if openName == "Upgrades" then
 		for _, upgrade in Config.Upgrades do
 			local level = state.upgrades[upgrade.id] or 0
-			table.insert(parts, `{level}:{state.coins >= Economy.upgradeCost(upgrade.id, level)}`)
+			add(level)
+			add(state.coins >= Economy.upgradeCost(upgrade.id, level))
 		end
-	elseif openName == "Evolve" then
-		local cost = Economy.rebirthCost(state.rebirths)
-		table.insert(parts, if state.coins >= cost then "ready" else Economy.format(state.coins))
-	elseif openName == "Gems" then
-		table.insert(parts, tostring(state.upgrades.luck))
-		for _, gem in Config.Gems do
-			table.insert(parts, tostring(state.index[gem.id]))
+	elseif openName == "Birds" then
+		add(state.bird)
+		for _, bird in Config.Birds do
+			add(state.birds[bird.id])
+			add(state.coins >= bird.cost)
+		end
+	elseif openName == "Grow Up" then
+		local cost = Economy.growCost(state.rebirths)
+		add(if state.coins >= cost then "ready" else Economy.format(state.coins))
+	elseif openName == "Hoard" then
+		add(state.upgrades.luck)
+		for _, treasure in Config.Treasures do
+			add(state.index[treasure.id])
+		end
+	elseif openName == "Daily" then
+		add(state.dailyReady)
+		add(state.quests.day)
+		add(Economy.questCoins(state))
+		for _, quest in Economy.questsFor(state.quests.day) do
+			add(state.quests.progress[quest.id])
+			add(state.quests.claimed[quest.id])
 		end
 	elseif openName == "Shop" then
 		for name in Config.GamePasses do
-			table.insert(parts, tostring(state.passes[name]))
+			add(state.passes[name])
 		end
 	end
 	return table.concat(parts, "|")
@@ -304,118 +348,203 @@ local function redrawPanel()
 end
 
 local function toggle(name: string)
-	openName = if openName == name then nil else name
-	panel.Visible = openName ~= nil
-	body.CanvasPosition = Vector2.zero
-	redrawPanel()
+	if openName == name then
+		closePanel()
+	elseif state then
+		openName = name
+		panel.Visible = true
+		body.CanvasPosition = Vector2.zero
+		redrawPanel()
+	end
 end
-button(panel, "X", UDim2.fromOffset(38, 38), UDim2.new(1, -46, 0, 8), Color3.fromRGB(215, 60, 60), 20, function()
-	openName = nil
-	panel.Visible = false
-end)
+button(panel, "X", UDim2.fromOffset(42, 42), UDim2.new(1, -50, 0, 6), RED, 22, closePanel)
 
-local menuNames = { "Upgrades", "Evolve", "Gems", "Gift" }
+local menuNames = { "Upgrades", "Birds", "Daily", "Grow Up", "Hoard" }
 if shopOpen then
 	table.insert(menuNames, "Shop")
 end
 local menu: { [string]: TextButton } = {}
 for i, name in menuNames do
-	menu[name] = button(root, name, UDim2.fromOffset(104, 42), UDim2.new(0, 10, 0.5, -170 + (i - 1) * 50), PANEL, 18, function()
+	menu[name] = button(root, name, UDim2.fromOffset(112, 46), UDim2.new(0, 10, 0, 72 + (i - 1) * 53), PANEL, 19, function()
+		clickSound:Play()
 		toggle(name)
 	end)
 end
+local inviteButton = button(root, "Invite +10%", UDim2.fromOffset(112, 46), UDim2.new(0, 10, 0, 72 + #menuNames * 53), Color3.fromRGB(45, 140, 225), 16, function()
+	pcall(function()
+		SocialService:PromptGameInvite(player)
+	end)
+end)
+inviteButton.Visible = false
+task.spawn(function()
+	local ok, allowed = pcall(function()
+		return SocialService:CanSendGameInviteAsync(player)
+	end)
+	inviteButton.Visible = ok and allowed == true
+end)
 
 -- State from the server ----------------------------------------------------
 
+local function dailyWaiting(): boolean
+	if state.dailyReady then
+		return true
+	end
+	for _, quest in Economy.questsFor(state.quests.day) do
+		if Economy.questDone(state, quest) and not state.quests.claimed[quest.id] then
+			return true
+		end
+	end
+	return false
+end
+
 local function hint(): string
 	if state.funnel < 2 then
-		return "Tap STOKE to make your volcano erupt!"
+		return "Tap TICKLE until your dragon sneezes!"
 	elseif state.funnel < 3 then
-		return "Run over the gems before they cool!"
+		return "Run over the treasure before it vanishes!"
 	elseif state.funnel < 4 then
-		return if state.coins >= Economy.upgradeCost("heat", 0) then "Open Upgrades and buy one!" else "Grab more gems to afford an upgrade!"
-	elseif state.coins >= Economy.rebirthCost(state.rebirths) then
-		return "Your volcano is ready to EVOLVE!"
+		return if state.coins >= Economy.upgradeCost("itch", 0) then "Open Upgrades and buy one!" else "Grab more treasure to buy an upgrade!"
+	elseif workspace:GetAttribute("MegaOn") then
+		return "Old Grumble is sneezing! Run to the middle!"
+	elseif state.coins >= Economy.growCost(state.rebirths) then
+		return "Your dragon is ready to GROW UP!"
+	elseif dailyWaiting() then
+		return "A reward is waiting in Daily!"
 	end
 	return ""
 end
 
-local lastPanelDraw = 0
 local panelStale = false
+local lastPanelDraw = 0
 local firstState = true
 StateEvent.OnClientEvent:Connect(function(new: any)
 	state = new
 	coinLabel.Text = Economy.format(state.coins) .. " coins"
-	bonusLabel.Text = `Earning x{string.format("%.1f", state.multiplier)}  (+10% per friend here)`
-	hintLabel.Text = hint()
-	local canUpgrade = false
+	bonusLabel.Text = `All treasure x{string.format("%.1f", state.multiplier)}`
+	local canUpgrade, canBird = false, false
 	for _, upgrade in Config.Upgrades do
 		local level = state.upgrades[upgrade.id] or 0
 		canUpgrade = canUpgrade or (level < upgrade.max and state.coins >= Economy.upgradeCost(upgrade.id, level))
 	end
+	for _, bird in Config.Birds do
+		canBird = canBird or (not state.birds[bird.id] and state.coins >= bird.cost)
+	end
 	menu.Upgrades.BackgroundColor3 = if canUpgrade then GREEN else PANEL
-	menu.Evolve.BackgroundColor3 = if state.coins >= Economy.rebirthCost(state.rebirths) then GREEN else PANEL
-	menu.Gift.BackgroundColor3 = if state.dailyReady then GREEN else PANEL
+	menu.Birds.BackgroundColor3 = if canBird then GREEN else PANEL
+	menu["Grow Up"].BackgroundColor3 = if state.coins >= Economy.growCost(state.rebirths) then GREEN else PANEL
+	menu.Daily.BackgroundColor3 = if dailyWaiting() then GREEN else PANEL
 	panelStale = true
 	if firstState then
 		firstState = false
 		-- Returning players see their gift straight away; new players learn to play first.
 		if state.dailyReady and state.funnel >= 4 then
-			toggle("Gift")
+			toggle("Daily")
 		end
 	end
 end)
 
--- Flying gems --------------------------------------------------------------
+-- Flying treasure ----------------------------------------------------------
 
-type Flying = { part: Part, from: Vector3, to: Vector3, start: number, flight: number, spin: number }
-local gems: { [number]: Flying } = {}
-local gemFolder = make("Folder", { Name = "GemVisuals" }, workspace)
+type Flying = { part: Part, from: Vector3, to: Vector3, start: number, flight: number, spin: number, upright: boolean, fade: number }
+local flying: { [number]: Flying } = {}
+local effects = make("Folder", { Name = "Effects" }, workspace)
 local shake = 0
+local snaps: { [string]: number } = {} -- dragon id -> when it last sneezed
 
-EruptEvent.OnClientEvent:Connect(function(owner: Player, crater: Vector3, drawn: any, mega: boolean)
-	local mine = owner == player
-	for _, info in drawn do
-		local gem = Config.Gems[info.tier]
-		local size = 1.1 + info.tier * 0.18
-		local item: Part = make("Part", {
-			Size = Vector3.new(size, size, size), Color = gem.color, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
-			Material = Enum.Material.Neon, CastShadow = false, Position = crater, Transparency = if mine then 0 else 0.55,
-		}, gemFolder)
-		if mine and info.tier >= 5 then
-			make("PointLight", { Color = gem.color, Range = 16, Brightness = 3 }, item)
-			local tag = make("BillboardGui", { Size = UDim2.fromOffset(130, 26), StudsOffset = Vector3.new(0, 3, 0), AlwaysOnTop = true }, item)
-			label(tag, gem.name .. "!", UDim2.fromScale(1, 1), UDim2.new(), 20, { TextColor3 = gem.color })
-		end
-		gems[info.id] = { part = item, from = crater, to = info.position, start = os.clock(), flight = info.flight, spin = math.random() * 6 }
+local function ghost(props: { [string]: any }): Part
+	local part = make("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }, nil)
+	for name, value in props do
+		part[name] = value
 	end
+	part.Parent = effects
+	return part
+end
+
+local function dragonOf(owner: Player?): Instance?
+	if not owner then
+		local world = workspace:FindFirstChild("World")
+		return world and world:FindFirstChild("Grumble")
+	end
+	local plots = workspace:FindFirstChild("Plots")
+	for _, plot in if plots then plots:GetChildren() else {} do
+		if plot:GetAttribute("OwnerId") == owner.UserId then
+			return plot:FindFirstChild("Dragon")
+		end
+	end
+	return nil
+end
+
+local function achoo(nose: Vector3, big: boolean)
+	local size = if big then 2.2 else 1
+	for i = 1, 6 do
+		local angle = i / 6 * 2 * math.pi
+		local puff = ghost({ Shape = Enum.PartType.Ball, Size = Vector3.one * size, Color = WHITE, Transparency = 0.25, Position = nose, Material = Enum.Material.SmoothPlastic })
+		TweenService:Create(puff, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.one * 5 * size, Transparency = 1,
+			Position = nose + Vector3.new(math.cos(angle) * 5, math.random() * 4 - 1, math.sin(angle) * 5) * size,
+		}):Play()
+		Debris:AddItem(puff, 0.8)
+	end
+	local anchor = ghost({ Size = Vector3.one, Transparency = 1, Position = nose + Vector3.new(0, 6 * size, 0) })
+	local bubble = make("BillboardGui", { Size = UDim2.fromScale(15 * size, 5 * size), AlwaysOnTop = true, LightInfluence = 0 }, anchor)
+	label(bubble, "ACHOO!", UDim2.fromScale(1, 1), UDim2.new(), 40, { TextScaled = true, TextStrokeTransparency = 0, TextColor3 = YELLOW })
+	TweenService:Create(anchor, TweenInfo.new(1), { Position = anchor.Position + Vector3.new(0, 4, 0) }):Play()
+	Debris:AddItem(anchor, 1)
+end
+
+SneezeEvent.OnClientEvent:Connect(function(owner: Player?, nose: Vector3, drawn: any)
+	local mine = owner == nil or owner == player -- Old Grumble's treasure is for everyone
+	for i, info in drawn do
+		if not mine and i > 8 then
+			break -- neighbours' treasure is only decoration; keep phones fast
+		end
+		local treasure = Config.Treasures[info.tier]
+		local part = ghost({
+			Shape = (Enum.PartType :: any)[treasure.shape], Size = treasure.size, Color = treasure.color, Position = nose,
+			Material = if info.tier >= 4 then Enum.Material.Neon else Enum.Material.SmoothPlastic, Transparency = if mine then 0 else 0.6,
+		})
+		if mine and info.tier >= 5 then
+			make("PointLight", { Color = treasure.color, Range = 16, Brightness = 3 }, part)
+			local tag = make("BillboardGui", { Size = UDim2.fromOffset(160, 28), StudsOffset = Vector3.new(0, 3, 0), AlwaysOnTop = true }, part)
+			label(tag, treasure.name .. "!", UDim2.fromScale(1, 1), UDim2.new(), 20, { TextColor3 = treasure.color:Lerp(WHITE, 0.3), TextStrokeTransparency = 0 })
+		end
+		flying[info.id] = {
+			part = part, from = nose, to = info.position, start = os.clock(), flight = info.flight,
+			spin = math.random() * 6, upright = treasure.shape == "Cylinder", fade = part.Transparency,
+		}
+	end
+	local dragon = dragonOf(owner)
+	if dragon then
+		snaps[dragon:GetAttribute("Id") :: string] = os.clock()
+	end
+	achoo(nose, owner == nil)
 	if mine then
-		shake = if mega then 0.35 else 0.6
-		boomSound.PlaybackSpeed = 0.5 + math.random() * 0.1
-		boomSound:Play()
+		shake = if owner then 0.5 else 0.9
+		sneezeSound.PlaybackSpeed = (if owner then 0.9 else 0.5) + math.random() * 0.15
+		sneezeSound:Play()
 	end
 end)
 
 local pitch = 1
 local lastPickup = 0
-CollectEvent.OnClientEvent:Connect(function(owner: Player, taken: any)
+CollectEvent.OnClientEvent:Connect(function(owner: Player?, taken: any)
 	for _, info in taken do
-		local gem = gems[info.id]
-		gems[info.id] = nil
-		if gem then
-			local where = gem.part.Position
-			gem.part:Destroy()
+		local item = flying[info.id]
+		flying[info.id] = nil
+		if item then
+			local where, color = item.part.Position, item.part.Color
+			item.part:Destroy()
 			if owner == player then
-				local anchor = make("Part", { Size = Vector3.one, Transparency = 1, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Position = where }, gemFolder)
+				local anchor = ghost({ Size = Vector3.one, Transparency = 1, Position = where })
 				local pop = make("BillboardGui", { Size = UDim2.fromOffset(120, 34), AlwaysOnTop = true }, anchor)
-				label(pop, "+" .. Economy.format(info.coins), UDim2.fromScale(1, 1), UDim2.new(), 24, { TextColor3 = gem.part.Color, TextStrokeTransparency = 0 })
+				label(pop, "+" .. Economy.format(info.coins), UDim2.fromScale(1, 1), UDim2.new(), 24, { TextColor3 = color:Lerp(WHITE, 0.35), TextStrokeTransparency = 0 })
 				TweenService:Create(anchor, TweenInfo.new(0.7), { Position = where + Vector3.new(0, 6, 0) }):Play()
 				Debris:AddItem(anchor, 0.7)
 			end
 		end
 	end
 	if owner == player then
-		-- Picking gems up quickly raises the note, like a combo.
+		-- Picking things up quickly raises the note, like a combo.
 		pitch = if os.clock() - lastPickup < 1 then math.min(pitch + 0.06, 2) else 1
 		lastPickup = os.clock()
 		pickupSound.PlaybackSpeed = pitch
@@ -423,25 +552,174 @@ CollectEvent.OnClientEvent:Connect(function(owner: Player, taken: any)
 	end
 end)
 
-RunService.RenderStepped:Connect(function(dt: number)
-	local now = os.clock()
-	for id, gem in gems do
-		local age = now - gem.start
-		local progress = math.min(age / gem.flight, 1)
-		local position = gem.from:Lerp(gem.to, progress) + Vector3.new(0, 26 * 4 * progress * (1 - progress) * 0.6, 0)
+local function moveTreasure(now: number)
+	for id, item in flying do
+		local age = now - item.start
+		local progress = math.min(age / item.flight, 1)
+		local position = item.from:Lerp(item.to, progress) + Vector3.new(0, 34 * progress * (1 - progress), 0)
 		if progress >= 1 then
-			position += Vector3.new(0, 0.5 + math.sin(now * 3 + gem.spin) * 0.3, 0)
+			position += Vector3.new(0, 0.4 + math.sin(now * 3 + item.spin) * 0.3, 0)
 		end
-		gem.part.CFrame = CFrame.new(position) * CFrame.Angles(0.6, now * 2 + gem.spin, 0.6)
-		local left = gem.flight + Config.GemLifetime - age
-		if left < 5 then -- cooling: blink as a warning
-			gem.part.Transparency = if math.floor(now * 6) % 2 == 0 then 0.2 else 0.75
+		item.part.CFrame = CFrame.new(position) * CFrame.Angles(0, now * 2 + item.spin, if item.upright then 1.2 else 0.5)
+		local left = item.flight + Config.TreasureLifetime - age
+		if left < 5 then -- blink as a warning
+			item.part.Transparency = if math.floor(now * 6) % 2 == 0 then item.fade else 0.8
 		end
 		if left <= 0 then
-			gem.part:Destroy()
-			gems[id] = nil
+			item.part:Destroy()
+			flying[id] = nil
 		end
 	end
+end
+
+-- Dragon heads ---------------------------------------------------------------
+
+type Head = { dragon: Instance, pivot: CFrame, parts: { { part: BasePart, offset: CFrame } } }
+local heads: { [string]: Head } = {} -- by dragon id
+
+local function headOf(dragon: Instance): Head?
+	local id = dragon:GetAttribute("Id") :: string?
+	if not id then
+		return nil
+	end
+	if not heads[id] then
+		local model = dragon:FindFirstChild("Head")
+		local pivot = model and model:FindFirstChild("Pivot") :: BasePart?
+		if not model or not pivot or #model:GetChildren() < (model:GetAttribute("Count") or 1) :: number then
+			return nil -- still arriving from the server
+		end
+		local parts = {}
+		for _, part in model:GetChildren() do
+			table.insert(parts, { part = part :: BasePart, offset = pivot.CFrame:ToObjectSpace((part :: BasePart).CFrame) })
+		end
+		heads[id] = { dragon = dragon, pivot = pivot.CFrame, parts = parts }
+	end
+	return heads[id]
+end
+
+-- meter 0..100: the head tips back as the sneeze builds, then snaps forward.
+local function nod(dragon: Instance, meter: number, now: number, wobble: number)
+	local head = headOf(dragon)
+	if not head then
+		return
+	end
+	local sinceSneeze = now - (snaps[dragon:GetAttribute("Id") :: string] or -10)
+	local pitchUp = math.rad(meter * 0.22) + math.sin(now * 1.6) * 0.02
+	local roll = math.sin(now * 38) * 0.05 * wobble
+	if meter > 80 then
+		roll += math.sin(now * 45) * 0.03
+	end
+	if sinceSneeze < 0.6 then
+		pitchUp = math.rad(-26) * (1 - sinceSneeze / 0.6)
+	end
+	local moved = head.pivot * CFrame.Angles(pitchUp, 0, roll)
+	for _, piece in head.parts do
+		piece.part.CFrame = moved * piece.offset
+	end
+end
+
+local function moveDragons(now: number, dt: number)
+	jiggle = math.max(0, jiggle - dt * 4)
+	for id, head in heads do
+		if not head.dragon.Parent then -- replaced when it grew up
+			heads[id] = nil
+			snaps[id] = nil
+		end
+	end
+	for _, other in Players:GetPlayers() do
+		local dragon = dragonOf(other)
+		if dragon then
+			if other == player then -- your own name tag would sit on top of the coin counter
+				local sign = dragon:FindFirstChild("Sign", true) :: BillboardGui?
+				if sign and sign.Enabled then
+					sign.Enabled = false
+				end
+			end
+			nod(dragon, (other:GetAttribute("Meter") or 0) :: number, now, if other == player then jiggle else 0)
+		end
+	end
+	local grumble = dragonOf(nil)
+	if grumble then
+		nod(grumble, if workspace:GetAttribute("MegaOn") then 90 else 0, now, 0)
+	end
+end
+
+-- Birds ------------------------------------------------------------------------
+
+type Follower = { kind: string, model: Model, wings: { BasePart }, at: Vector3 }
+local followers: { [Player]: Follower } = {}
+local BIRD_SIZE = 0.75
+
+local function buildBird(kind: string): Follower?
+	local bird = Economy.getBird(kind)
+	if not bird then
+		return nil
+	end
+	local model = make("Model", { Name = "Bird" }, nil)
+	local wings = {}
+	local function blob(size: Vector3, offset: Vector3, color: Color3): BasePart
+		local part = ghost({ Size = size * BIRD_SIZE, CFrame = CFrame.new(offset * BIRD_SIZE), Color = color, Material = Enum.Material.SmoothPlastic })
+		make("SpecialMesh", { MeshType = Enum.MeshType.Sphere }, part)
+		part.Parent = model
+		return part
+	end
+	local core = blob(Vector3.new(1.5, 1.4, 2), Vector3.zero, bird.body)
+	core.Name = "Core"
+	blob(Vector3.new(1.3, 1.3, 1.3), Vector3.new(0, 0.8, -0.8), bird.body)
+	blob(Vector3.new(0.4, 0.35, 0.8), Vector3.new(0, 0.7, -1.6), Color3.fromRGB(255, 180, 50))
+	blob(Vector3.new(0.9, 0.3, 1.8), Vector3.new(0, 0.1, 1.5), bird.wing)
+	for _, side in { -1, 1 } do
+		blob(Vector3.new(0.25, 0.35, 0.25), Vector3.new(0.45 * side, 1, -1.25), INK)
+		table.insert(wings, blob(Vector3.new(1.9, 0.25, 1.2), Vector3.new(1.4 * side, 0.3, 0), bird.wing))
+	end
+	model.PrimaryPart = core
+	model.Parent = effects
+	return { kind = kind, model = model, wings = wings, at = Vector3.zero }
+end
+
+local function moveBirds(now: number, dt: number)
+	for owner, follower in followers do
+		if not owner.Parent or owner:GetAttribute("Bird") ~= follower.kind then
+			follower.model:Destroy()
+			followers[owner] = nil
+		end
+	end
+	for _, owner in Players:GetPlayers() do
+		local kind = owner:GetAttribute("Bird") :: string?
+		local character = owner.Character
+		local torso = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if kind and kind ~= "" and torso then
+			local follower = followers[owner]
+			local target = (torso.CFrame * CFrame.new(3.4, 2.6, -0.5)).Position + Vector3.new(0, math.sin(now * 4) * 0.4, 0)
+			if not follower then
+				local new = buildBird(kind)
+				if new then
+					new.at = target
+					followers[owner] = new
+					follower = new
+				end
+			end
+			if follower then
+				follower.at = if (follower.at - target).Magnitude > 40 then target else follower.at:Lerp(target, math.min(dt * 8, 1))
+				local look = torso.CFrame.LookVector * Vector3.new(1, 0, 1)
+				local facing = if look.Magnitude > 0.01 then CFrame.lookAt(follower.at, follower.at + look) else CFrame.new(follower.at)
+				follower.model:PivotTo(facing)
+				for i, wing in follower.wings do
+					local side = if i == 1 then -1 else 1
+					wing.CFrame = facing * CFrame.Angles(0, 0, math.sin(now * 16) * 0.6 * side) * CFrame.new(Vector3.new(1.4 * side, 0.3, 0) * BIRD_SIZE)
+				end
+			end
+		end
+	end
+end
+
+-- Every frame ------------------------------------------------------------------
+
+RunService.RenderStepped:Connect(function(dt: number)
+	local now = os.clock()
+	moveTreasure(now)
+	moveDragons(now, dt)
+	moveBirds(now, dt)
 
 	local camera = workspace.CurrentCamera
 	if shake > 0.02 and camera then
@@ -449,18 +727,20 @@ RunService.RenderStepped:Connect(function(dt: number)
 		camera.CFrame *= CFrame.new((math.random() - 0.5) * shake, (math.random() - 0.5) * shake, 0)
 	end
 
-	local heat = (player:GetAttribute("Heat") or 0) :: number
-	heatFill.Size = heatFill.Size:Lerp(UDim2.fromScale(math.clamp(heat / 100, 0, 1), 1), math.min(dt * 12, 1))
-	if state then
-		-- Every volcano erupts by itself; tapping only makes it sooner.
-		local wait = math.ceil((100 - heat) / (Config.PassiveHeat * Economy.heatMultiplier(state)))
-		heatText.Text = if heat >= 100 then "ERUPTING!" else `Erupts in {wait}s  (tap to speed up)`
-	end
-
 	local seconds = (workspace:GetAttribute("MegaSeconds") or 0) :: number
 	megaLabel.Text = if workspace:GetAttribute("MegaOn")
-		then `MEGA ERUPTION! {seconds}s left`
-		else string.format("Mega Eruption in %d:%02d", seconds // 60, seconds % 60)
+		then `OLD GRUMBLE IS SNEEZING! {seconds}s left`
+		else string.format("Old Grumble sneezes in %d:%02d", seconds // 60, seconds % 60)
+	megaLabel.TextColor3 = if workspace:GetAttribute("MegaOn") then YELLOW else WHITE
+
+	if state then
+		local meter = (player:GetAttribute("Meter") or 0) :: number
+		meterFill.Size = meterFill.Size:Lerp(UDim2.fromScale(math.clamp(meter / 100, 0, 1), 1), math.min(dt * 12, 1))
+		-- Every dragon sneezes by itself; tapping only makes it sooner.
+		local wait = math.ceil((100 - meter) / (Config.PassiveItch * Economy.itchMultiplier(state)))
+		meterText.Text = if meter >= 100 then "AAAH... AAAAH..." else `Sneezes in {wait}s  (tickle to speed up)`
+		hintLabel.Text = hint()
+	end
 
 	if panelStale and openName and now - lastPanelDraw > 0.33 then
 		panelStale = false
@@ -469,26 +749,28 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 end)
 
--- Start each life behind your character, looking at your own volcano.
-local function faceVolcano()
+-- Start each life behind your character, looking at your own dragon.
+local function faceDragon()
 	task.wait(0.2)
 	local center = player:GetAttribute("PlotCenter") :: Vector3?
 	local character = player.Character
-	local body = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local torso = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local camera = workspace.CurrentCamera
-	if center and body and camera then
-		local away = (body.Position - center) * Vector3.new(1, 0, 1)
+	if center and torso and camera then
+		local away = (torso.Position - center) * Vector3.new(1, 0, 1)
 		local humanoid = (character :: Model):FindFirstChildOfClass("Humanoid")
 		if humanoid then
 			camera.CameraSubject = humanoid
 		end
 		camera.CameraType = Enum.CameraType.Custom
-		camera.CFrame = CFrame.lookAt(body.Position + away.Unit * 18 + Vector3.new(0, 9, 0), center + Vector3.new(0, 7, 0))
+		-- You in the middle of the screen, your dragon just behind. Roblox's camera follows you from here.
+		local head = torso.Position + Vector3.new(0, 2, 0)
+		camera.CFrame = CFrame.lookAt(head + away.Unit * 15 + Vector3.new(0, 2, 0), head)
 	end
 end
-player:GetAttributeChangedSignal("Arrivals"):Connect(faceVolcano)
+player:GetAttributeChangedSignal("Arrivals"):Connect(faceDragon)
 if player:GetAttribute("Arrivals") then
-	task.spawn(faceVolcano)
+	task.spawn(faceDragon)
 end
 
 ActionEvent:FireServer("ready")

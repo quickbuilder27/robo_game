@@ -15,7 +15,7 @@ local PlayerData = {}
 
 local store: any = nil
 local ok, problem = pcall(function()
-	store = DataStoreService:GetDataStore("VolcanoSave_v1")
+	store = DataStoreService:GetDataStore("DragonSave_v1")
 end)
 if not ok then
 	warn("[Save] Saving is off: " .. tostring(problem))
@@ -50,11 +50,8 @@ function PlayerData.load(userId: number, stillHere: () -> boolean): (Economy.Dat
 		end
 		if not success then
 			warn("[Save] Load failed: " .. tostring(err))
-			if RunService:IsStudio() then
-				break
-			end
 		end
-		if RunService:IsStudio() and attempt >= 2 then
+		if RunService:IsStudio() and (not success or attempt >= 2) then
 			break -- don't keep a tester waiting
 		end
 		if not stillHere() then
@@ -63,7 +60,7 @@ function PlayerData.load(userId: number, stillHere: () -> boolean): (Economy.Dat
 		task.wait(3 + attempt)
 	end
 	if RunService:IsStudio() then
-		warn("[Save] Studio test: playing WITHOUT saving. See docs/GUIDE.md, step 3.")
+		warn("[Save] Studio test: playing WITHOUT saving. This is normal before you publish (see the guide).")
 		return Economy.newData(), false
 	end
 	return nil, false
