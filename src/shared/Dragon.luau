@@ -68,6 +68,8 @@ function Dragon.build(at: CFrame, scale: number, skin: Config.Skin, asleep: bool
 	end
 	blob(model, "TailTip", V(2.6, 1.2, 3.6), V(12, 1.6, 9.4), skin.accent, tilt(0, 30, 0))
 
+	model:SetAttribute("Count", #model:GetChildren()) -- wings and tail move too, so the client waits for these
+
 	-- Everything in Head swings around Pivot when the dragon sneezes (see client).
 	local pivot = blob(head, "Pivot", V(0.2, 0.2, 0.2), V(0, 12, -3.6), skin.body)
 	pivot.Transparency = 1

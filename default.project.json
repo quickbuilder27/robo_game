@@ -15,7 +15,9 @@
     "StarterPlayer": {
       "$properties": {
         "CameraMinZoomDistance": 10,
-        "CameraMaxZoomDistance": 90
+        "CameraMaxZoomDistance": 90,
+        "CameraMode": "Classic",
+        "DevCameraOcclusionMode": "Invisicam"
       },
       "StarterPlayerScripts": {
         "Client": {

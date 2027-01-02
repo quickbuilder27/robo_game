@@ -5,7 +5,7 @@ A Roblox game. Tickle your dragon until it sneezes out the treasure it swallowed
 - **Play or publish it:** open `build/TickleTheDragon.rbxl` in Roblox Studio and follow [docs/GUIDE.md](docs/GUIDE.md).
 - **Store page:** icon, thumbnails and text are in `store/`.
 - **What was checked, and what wasn't:** [docs/REVIEW.md](docs/REVIEW.md)
-- **Change numbers, prices and treasure:** `src/shared/Config.luau`
+- **Change numbers, prices, treasure, music and sounds:** `src/shared/Config.luau`
 
 ## For developers
 

@@ -3,6 +3,7 @@
 local process = require("@lune/process")
 local fs = require("@lune/fs")
 local ui = require("./screen")(844, 390)
+local CFrame = require("./cframe")
 local roblox, Config, V = ui.roblox, ui.Config, ui.roblox.Vector3.new
 
 local function check(ok, name)
@@ -147,6 +148,106 @@ local look, eye = camera.CFrame.LookVector, camera.CFrame.Position
 check(look:Dot((torso.Position - eye).Unit) > 0.85, "camera points at your character")
 check(look:Dot((torso.Position - eye).Unit) > 0.98, "your character is in the middle of the screen")
 check(look:Dot((plot.center + V(0, 7, 0) - eye).Unit) > 0.95, "camera points at your dragon")
+check(eye.Y > torso.Position.Y + 5 and (eye - torso.Position).Magnitude > 17, "the view starts behind and above your character")
+check((eye - torso.Position).Unit:Dot(torso.CFrame.LookVector) < -0.9, "the view starts behind your character's back")
+check(ui.player.CameraMinZoomDistance == 10 and ui.player.CameraMode == roblox.Enum.CameraMode.Classic, "you can zoom, but never into first person")
+camera.CFrame = CFrame.lookAt(eye, torso.Position)
+local normal = camera.CFrame.Position
+ui.step(0.1)
+check((camera.CFrame.Position - normal).Magnitude < 0.01, "a normal view is left alone")
+-- Whatever pushes the camera into the head or the ground, you still see your character.
+local face = ui.named("Part", "Head", ui.player.Character)
+local middle = torso.Position + V(0, 2, 0)
+for turn = 0, 330, 30 do
+	for tilt = -75, 75, 25 do
+		for _, distance in { 0, 0.5, 5, 30 } do
+			local way = (CFrame.Angles(0, math.rad(turn), 0) * CFrame.Angles(math.rad(tilt), 0, 0)).LookVector
+			local from = middle - way * distance
+			camera.CFrame = CFrame.lookAt(from, from + way)
+			face.LocalTransparencyModifier = 1
+			ui.step(0.01)
+			local at = camera.CFrame.Position
+			local label = `turn {turn} tilt {tilt} distance {distance}`
+			assert((at - middle).Magnitude >= 7.9, "too close: " .. label)
+			assert(at.Y > 1, "under the ground: " .. label)
+			assert(camera.CFrame.LookVector:Dot((middle - at).Unit) > 0.99, "character not in view: " .. label)
+			assert((camera.CFrame.LookVector * V(1, 0, 1)).Unit:Dot((way * V(1, 0, 1)).Unit) > 0.99, "view turned by itself: " .. label)
+			assert(face.LocalTransparencyModifier == 0, "character invisible: " .. label)
+		end
+	end
+end
+check(true, "your character is visible from every angle, even if the camera gets pushed into their head")
+
+-- Sound
+local speakers = ui.game:GetService("SoundService")
+local function speaker(id) return assert(speakers:FindFirstChild("Sound" .. id), "no sound " .. id) end
+local function plays(id) return ui.played[speaker(id).Name] or 0 end
+local song, chase = speaker(Config.Music[1]), speaker(Config.GrumbleMusic)
+ui.workspace:SetAttribute("MegaOn", false)
+ui.step(4)
+check(song.Playing and song.Volume > Config.MusicVolume * 0.95, "music plays")
+local heard = {}
+for _ = 1, #Config.Music do
+	heard[song.SoundId] = true
+	song.Playing = false -- the song ended
+	ui.step(1.5)
+	assert(song.Playing, "the next song did not start")
+end
+local count = 0
+for _ in heard do count += 1 end
+check(count == #Config.Music, "every song gets its turn")
+song.IsLoaded = false
+local stuck = song.SoundId
+ui.step(20)
+check(song.SoundId ~= stuck, "a song that will not load is skipped")
+song.IsLoaded = true
+ui.workspace:SetAttribute("MegaOn", true)
+ui.step(4)
+check(chase.Playing and chase.Volume > 0.25 and song.Volume < 0.01, "Old Grumble has his own music")
+ui.workspace:SetAttribute("MegaOn", false)
+ui.step(6)
+check(not chase.Playing and song.Volume > 0.25, "the calm music returns")
+ui.press("Music: ON")
+ui.step(4)
+check(song.Volume < 0.01 and ui.find("Music: OFF"), "music can be switched off")
+ui.press("Music: OFF")
+ui.step(4)
+check(song.Volume > 0.25, "and on again")
+local clicks = plays(Config.Sounds.tickle)
+ui.press("TICKLE!")
+check(plays(Config.Sounds.tickle) == clicks + 1, "tickling makes a sound")
+local function sneezes() local n = 0 for _, id in Config.Sounds.sneezes do n += plays(id) end return n end
+local sneezed = sneezes()
+ui.fire("Sneeze", ui.player, plot.nose, {})
+check(sneezes() == sneezed + 1, "a sneeze sounds like a sneeze")
+local pings = plays(Config.Sounds.pickup)
+ui.fire("Collect", ui.player, {})
+check(plays(Config.Sounds.pickup) == pings + 1, "picking up treasure makes a sound")
+ui.state({ coins = 50 })
+local chimes, fanfares = plays(Config.Sounds.buy), plays(Config.Sounds.grow)
+ui.state({ coins = 60 })
+check(plays(Config.Sounds.buy) == chimes, "no chime when nothing was bought")
+ui.state({ coins = 10, upgrades = { itch = 1 } })
+ui.state({ coins = 10, upgrades = { itch = 1 }, birds = { sparrow = true } })
+check(plays(Config.Sounds.buy) == chimes + 2, "buying upgrades and birds chimes")
+ui.state({ rebirths = 1 })
+check(plays(Config.Sounds.grow) == fanfares + 1, "growing up plays a fanfare")
+
+-- Wings and tail
+local function limbs()
+	local list = {}
+	for _, part in ui.workspace.Plots.Plot1.Dragon:GetChildren() do
+		if part.Name:find("Wing") or part.Name:find("Tail") then table.insert(list, part.CFrame.Position) end
+	end
+	return list
+end
+ui.plots.redraw(plot, 2)
+local rest, most = limbs(), 0
+for _ = 1, 300 do
+	ui.step(0.03)
+	for i, at in limbs() do most = math.max(most, (at - rest[i]).Magnitude) end
+end
+check(#rest == 10 and most > 0.3 and most < 4, "wings and tail move, and stay on the dragon")
 
 -- The finished file
 local place = roblox.deserializePlace(fs.readFile("build/TickleTheDragon.rbxl"))

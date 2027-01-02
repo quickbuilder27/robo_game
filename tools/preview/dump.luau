@@ -131,7 +131,7 @@ end
 -- Roblox's camera keeps the direction the game set and orbits the character's head.
 local look = camera.CFrame.LookVector
 local head = torso.Position + V(0, 1.5, 0)
-local eye = { cf = cf(CFrame.lookAt(head - look * 15, head)) }
+local eye = { cf = cf(CFrame.lookAt(head - look * 20, head)) }
 if scene == "mega" then eye.cf = cf(CFrame.lookAt(head + V(7, 2, -13), head)) end
 if scene == "map" then eye.cf = cf(CFrame.lookAt(V(0, 170, -215), V(0, 0, -10))) end
 fs.writeFile(out, serde.encode("json", { parts = parts, texts = texts, people = people, camera = eye, scene = scene,

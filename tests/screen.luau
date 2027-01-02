@@ -27,7 +27,9 @@ method("Instance", "GetPropertyChangedSignal", function(self, name) return signa
 method("Instance", "GetAttributeChangedSignal", function(self, name) return signalFor(self, "Attr" .. name) end)
 method("Instance", "WaitForChild", function(self, name) return assert(self:FindFirstChild(name), "missing " .. name) end)
 method("RemoteEvent", "FireServer", function(self, ...) table.insert(sent, { self.Name, ... }) end)
-method("Sound", "Play", function() end)
+local played = {} -- there are no speakers here: remember what was played instead
+method("Sound", "Play", function(self) self.Playing = true played[self.Name] = (played[self.Name] or 0) + 1 end)
+method("Sound", "Stop", function(self) self.Playing = false end)
 method("Model", "PivotTo", function(self, target)
 	local core = self.PrimaryPart.CFrame
 	for _, part in self:GetChildren() do
@@ -72,7 +74,11 @@ return function(screenX, screenY)
 			return list
 		end },
 		ReplicatedStorage = replicated,
-		RunService = { RenderStepped = frame },
+		RunService = { RenderStepped = frame, BindToRenderStep = function(_, _, priority, fn)
+			assert(priority == 201, "must run right after Roblox's camera")
+			frame:Connect(fn)
+		end },
+		ContentProvider = { PreloadAsync = function() end }, VRService = { VREnabled = false },
 		SocialService = { CanSendGameInviteAsync = function() return true end, PromptGameInvite = function() table.insert(prompts, "invite") end },
 		SoundService = game:GetService("SoundService"),
 		-- Jump straight to part-way through, so the preview shows effects mid-flight.
@@ -100,7 +106,11 @@ return function(screenX, screenY)
 	for name in paths do named("ModuleScript", name, shared) end
 	env = {
 		task = task, game = { GetService = function(_, name) return assert(services[name], "no fake for " .. name) end },
-		workspace = workspace, Instance = roblox.Instance, Enum = roblox.Enum,
+		workspace = workspace, Instance = { new = function(class)
+			local item = new(class)
+			if class == "Sound" then item.IsLoaded = true end
+			return item
+		end }, Enum = roblox.Enum,
 		Vector3 = roblox.Vector3, Vector2 = roblox.Vector2, CFrame = CFrame, Color3 = roblox.Color3,
 		UDim = roblox.UDim, UDim2 = roblox.UDim2, TweenInfo = { new = function() return {} end },
 		os = { clock = function() return clock end, time = os.time },
@@ -111,7 +121,7 @@ return function(screenX, screenY)
 	}
 
 	api = {
-		game = game, workspace = workspace, player = player, gui = playerGui, remotes = remotes, sent = sent, prompts = prompts,
+		game = game, workspace = workspace, player = player, gui = playerGui, remotes = remotes, sent = sent, prompts = prompts, played = played,
 		others = others, Config = env.require(shared.Config), Economy = env.require(shared.Economy), roblox = roblox, named = named,
 		plots = run("src/server/Plots.luau", nil),
 	}

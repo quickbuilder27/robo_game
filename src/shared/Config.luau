@@ -103,6 +103,19 @@ Config.Skins = {
 Config.GrumbleSkin = { name = "Old Grumble", body = Color3.fromRGB(125, 110, 165), belly = Color3.fromRGB(215, 200, 225), accent = Color3.fromRGB(255, 175, 70) } :: Skin
 Config.GrumbleScale = 1.6
 
+-- Music and sounds. Every id is a free asset from Roblox's own library, by Roblox or its licensed
+-- partners (APM Music, Pro Sound Effects). To change a song: create.roblox.com/store/audio, copy the number.
+Config.MusicVolume = 0.3
+Config.Music = { 1839755231, 9046273838, 9046270977, 1839661368 } -- Cute Story, Frolic Little Pets, Playful Penguins, Cute Cat
+Config.GrumbleMusic = 104995331412866 -- Fun Of The Chase
+Config.Sounds = {
+	sneezes = { 9119304618, 9119304769, 9119304782 }, -- Sneezing Comical 3, 6, 7
+	tickle = 12221976, -- clickfast
+	pickup = 12221990, -- electronicpingshort
+	buy = 9116395089, -- Magic Glows chime
+	grow = 9043602783, -- Fun Adventures (sting)
+}
+
 Config.PlotRadius = 34
 Config.PlotsInRing = 8
 Config.RingRadius = 99

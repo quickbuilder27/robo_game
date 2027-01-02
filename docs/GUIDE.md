@@ -25,7 +25,9 @@ A yellow message that starts with `[Save]` is normal at this point.
 ## Step 4. Check these before anyone else plays
 Play it on your computer, then from the Roblox app on your phone.
 
-- [ ] I can see my character and my dragon.
+- [ ] I see my whole character from behind, with the dragon ahead. Holding the right mouse button turns the view; the mouse wheel zooms.
+- [ ] I hear cheerful music, and the **Music** button (top left) turns it off and on.
+- [ ] I hear a click when I tickle, a funny sneeze, a ping for treasure and a chime when I buy something.
 - [ ] The dragon sneezes by itself in about 25 seconds, and sooner when I tickle.
 - [ ] Running over treasure adds coins.
 - [ ] Buying an upgrade takes the right number of coins.
@@ -34,6 +36,8 @@ Play it on your computer, then from the Roblox app on your phone.
 - [ ] After about 4 minutes, Old Grumble sneezes in the middle.
 - [ ] The buttons are easy to press on my phone.
 - [ ] In Studio, **View > Output** shows no red text while I play.
+
+If there is no sound, check your computer's volume, then look in **View > Output** for yellow lines starting with `[Sound]`.
 
 If one fails, stop and send Claude a screenshot. You can also invite up to 10 Roblox friends as **early testers** before the game is public.
 
@@ -55,6 +59,9 @@ https://en.help.roblox.com/hc/en-us/articles/203313890-How-to-Publish-Public-Exp
 
 ## Updating the game later
 Open the new file, choose **File > Publish to Roblox As**, and pick your **existing** game. Players keep their progress. Changes you make by hand in Studio are replaced by the next file, so ask for them instead.
+
+## Changing the music
+Pick a song on https://create.roblox.com/store/audio (by **APMOfficial** is safest), copy the number in its link, and send it to Claude. Roblox's music licence covers the game and videos of it being played, not other uses.
 
 ## Every week
 Send Claude these numbers from your game's **Analytics** page: the onboarding funnel, average session time, Day 1 and Day 7 retention, and how often people click your icon.

@@ -1,6 +1,7 @@
 --!strict
 -- Everything the player sees: buttons, panels, flying treasure, sneezing dragons, birds, sounds.
 -- Nothing here can change coins: it only asks the server and draws the answers.
+local ContentProvider = game:GetService("ContentProvider")
 local Debris = game:GetService("Debris")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -10,6 +11,7 @@ local SocialService = game:GetService("SocialService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local VRService = game:GetService("VRService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config")) :: any
@@ -74,13 +76,65 @@ local function button(parent: Instance, text: string, size: UDim2, position: UDi
 	return item
 end
 
--- Sounds that come with Roblox itself, so there is no music or audio licence to worry about.
-local function sound(id: string, volume: number): Sound
-	return make("Sound", { SoundId = id, Volume = volume }, SoundService)
+-- Sound effects (the ids are in Config) --------------------------------------
+
+local allSounds: { Sound } = {}
+local function sound(id: number, volume: number): Sound
+	local item = make("Sound", { Name = "Sound" .. id, SoundId = "rbxassetid://" .. id, Volume = volume }, SoundService)
+	table.insert(allSounds, item)
+	return item
 end
-local pickupSound = sound("rbxasset://sounds/electronicpingshort.wav", 0.35)
-local sneezeSound = sound("rbxasset://sounds/collide.wav", 0.7)
-local clickSound = sound("rbxasset://sounds/clickfast.wav", 0.4)
+local pickupSound = sound(Config.Sounds.pickup, 0.4)
+local clickSound = sound(Config.Sounds.tickle, 0.5)
+local buySound = sound(Config.Sounds.buy, 0.6)
+local growSound = sound(Config.Sounds.grow, 0.7)
+local sneezeSounds: { Sound } = {}
+for _, id in Config.Sounds.sneezes do
+	table.insert(sneezeSounds, sound(id, 0.8))
+end
+
+-- Music: cheerful songs in turn, and a chase song while Old Grumble sneezes.
+local musicOn = true
+local song = sound(Config.Music[1], 0)
+local chase = sound(Config.GrumbleMusic, 0)
+chase.Looped = true
+local songNumber, songStarted = 0, 0
+local lastMusicCheck = -10
+local function playMusic(now: number, dt: number)
+	local mega = workspace:GetAttribute("MegaOn") == true
+	if now - lastMusicCheck > 1 then
+		lastMusicCheck = now
+		-- Finished, or refuses to load: on to the next song. The music can never get stuck.
+		if not song.Playing or (not song.IsLoaded and now - songStarted > 15) then
+			songNumber = songNumber % #Config.Music + 1
+			songStarted = now
+			song.SoundId = "rbxassetid://" .. Config.Music[songNumber]
+			song.TimePosition = 0
+			song:Play()
+		end
+	end
+	if mega and not chase.Playing then
+		chase.TimePosition = 0
+		chase:Play()
+	elseif not mega and chase.Playing and chase.Volume < 0.01 then
+		chase:Stop()
+	end
+	local fade = math.min(dt * 2.5, 1)
+	song.Volume += ((if musicOn and not mega then Config.MusicVolume else 0) - song.Volume) * fade
+	chase.Volume += ((if musicOn and mega then Config.MusicVolume else 0) - chase.Volume) * fade
+end
+
+task.spawn(function() -- load sounds early so the first sneeze is not silent
+	pcall(function()
+		ContentProvider:PreloadAsync(allSounds)
+	end)
+	task.wait(15)
+	for _, item in allSounds do
+		if not item.IsLoaded then
+			warn("[Sound] Could not load " .. item.SoundId)
+		end
+	end
+end)
 
 -- Screen layout ------------------------------------------------------------
 
@@ -376,6 +430,13 @@ local inviteButton = button(root, "Invite +10%", UDim2.fromOffset(112, 46), UDim
 	end)
 end)
 inviteButton.Visible = false
+local musicButton: TextButton
+musicButton = button(root, "Music: ON", UDim2.fromOffset(112, 38), UDim2.new(0, 10, 0, 26), PANEL, 16, function()
+	musicOn = not musicOn
+	musicButton.Text = if musicOn then "Music: ON" else "Music: OFF"
+	musicButton.BackgroundColor3 = if musicOn then PANEL else GREY
+	clickSound:Play()
+end)
 task.spawn(function()
 	local ok, allowed = pcall(function()
 		return SocialService:CanSendGameInviteAsync(player)
@@ -417,7 +478,24 @@ end
 local panelStale = false
 local lastPanelDraw = 0
 local firstState = true
+local function bought(data: any): number -- how many upgrades and birds this player has
+	local total = 0
+	for _, level in data.upgrades do
+		total += level
+	end
+	for _ in data.birds do
+		total += 1
+	end
+	return total
+end
 StateEvent.OnClientEvent:Connect(function(new: any)
+	if state then
+		if new.rebirths > state.rebirths then
+			growSound:Play()
+		elseif bought(new) > bought(state) then
+			buySound:Play()
+		end
+	end
 	state = new
 	coinLabel.Text = Economy.format(state.coins) .. " coins"
 	bonusLabel.Text = `All treasure x{string.format("%.1f", state.multiplier)}`
@@ -520,7 +598,8 @@ SneezeEvent.OnClientEvent:Connect(function(owner: Player?, nose: Vector3, drawn:
 	achoo(nose, owner == nil)
 	if mine then
 		shake = if owner then 0.5 else 0.9
-		sneezeSound.PlaybackSpeed = (if owner then 0.9 else 0.5) + math.random() * 0.15
+		local sneezeSound = sneezeSounds[math.random(#sneezeSounds)]
+		sneezeSound.PlaybackSpeed = (if owner then 0.95 else 0.6) + math.random() * 0.15 -- Old Grumble is deeper
 		sneezeSound:Play()
 	end
 end)
@@ -574,7 +653,8 @@ end
 
 -- Dragon heads ---------------------------------------------------------------
 
-type Head = { dragon: Instance, pivot: CFrame, parts: { { part: BasePart, offset: CFrame } } }
+type Limb = { part: BasePart, pivot: CFrame, offset: CFrame, side: number } -- side 0 is the tail
+type Head = { dragon: Instance, pivot: CFrame, parts: { { part: BasePart, offset: CFrame } }, limbs: { Limb } }
 local heads: { [string]: Head } = {} -- by dragon id
 
 local function headOf(dragon: Instance): Head?
@@ -588,11 +668,27 @@ local function headOf(dragon: Instance): Head?
 		if not model or not pivot or #model:GetChildren() < (model:GetAttribute("Count") or 1) :: number then
 			return nil -- still arriving from the server
 		end
+		local solid = dragon:FindFirstChild("Solid") :: BasePart?
+		if not solid or #dragon:GetChildren() < ((dragon:GetAttribute("Count") or 1) :: number) + 2 then
+			return nil
+		end
+		local limbs: { Limb } = {}
+		local scale = solid.Size.X / 8
+		for _, item in dragon:GetChildren() do
+			local wing = item.Name == "Wing" or item.Name == "WingArm"
+			if wing or item.Name == "Tail" or item.Name == "TailTip" then
+				local part = item :: BasePart
+				local side = if not wing then 0 elseif solid.CFrame:ToObjectSpace(part.CFrame).X > 0 then 1 else -1
+				-- Wings turn at the shoulder, the tail where it meets the body.
+				local joint = solid.CFrame * CFrame.new((if wing then Vector3.new(3.5 * side, 3.5, 2) else Vector3.new(0, -1.5, 6)) * scale)
+				table.insert(limbs, { part = part, pivot = joint, offset = joint:ToObjectSpace(part.CFrame), side = side })
+			end
+		end
 		local parts = {}
 		for _, part in model:GetChildren() do
 			table.insert(parts, { part = part :: BasePart, offset = pivot.CFrame:ToObjectSpace((part :: BasePart).CFrame) })
 		end
-		heads[id] = { dragon = dragon, pivot = pivot.CFrame, parts = parts }
+		heads[id] = { dragon = dragon, pivot = pivot.CFrame, parts = parts, limbs = limbs }
 	end
 	return heads[id]
 end
@@ -615,6 +711,18 @@ local function nod(dragon: Instance, meter: number, now: number, wobble: number)
 	local moved = head.pivot * CFrame.Angles(pitchUp, 0, roll)
 	for _, piece in head.parts do
 		piece.part.CFrame = moved * piece.offset
+	end
+	-- Wings drift gently, tremble when a sneeze is close and flap hard when it happens. The tail wags.
+	local flap = math.sin(now * 2) * 0.1
+	if meter > 80 then
+		flap += math.sin(now * 30) * 0.08
+	end
+	if sinceSneeze < 0.8 then
+		flap += math.sin(sinceSneeze * 28) * 0.5 * (1 - sinceSneeze / 0.8)
+	end
+	local wag = math.sin(now * (if meter > 80 then 7 else 1.7)) * 0.13
+	for _, limb in head.limbs do
+		limb.part.CFrame = limb.pivot * (if limb.side == 0 then CFrame.Angles(0, wag, 0) else CFrame.Angles(0, 0, flap * limb.side)) * limb.offset
 	end
 end
 
@@ -721,11 +829,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	moveDragons(now, dt)
 	moveBirds(now, dt)
 
-	local camera = workspace.CurrentCamera
-	if shake > 0.02 and camera then
-		shake *= math.exp(-6 * dt)
-		camera.CFrame *= CFrame.new((math.random() - 0.5) * shake, (math.random() - 0.5) * shake, 0)
-	end
+	playMusic(now, dt)
 
 	local seconds = (workspace:GetAttribute("MegaSeconds") or 0) :: number
 	megaLabel.Text = if workspace:GetAttribute("MegaOn")
@@ -749,7 +853,48 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 end)
 
--- Start each life behind your character, looking at your own dragon.
+-- Camera -------------------------------------------------------------------------
+-- You always see your character from outside, like a film camera following them.
+
+-- Trees or the sign between you and the camera turn see-through instead of pushing it into your head.
+player.CameraMode = Enum.CameraMode.Classic
+player.DevCameraOcclusionMode = Enum.DevCameraOcclusionMode.Invisicam
+
+local function guardCamera(dt: number)
+	local camera = workspace.CurrentCamera
+	local character = player.Character
+	local torso = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not camera or not character or not torso or VRService.VREnabled then
+		return
+	end
+	local head = torso.Position + Vector3.new(0, 2, 0)
+	local away = camera.CFrame.Position - head
+	if away.Magnitude < 8 or away.Y < -1.5 then -- inside the character, or under the ground
+		local look = camera.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		if flat.Magnitude < 0.05 then
+			flat = torso.CFrame.LookVector * Vector3.new(1, 0, 1)
+		end
+		local height = math.clamp(-look.Y * 14, -1.5, 14)
+		camera.CFrame = CFrame.lookAt(head - flat.Unit * 14 + Vector3.new(0, height, 0), head)
+	end
+	local face = character:FindFirstChild("Head") :: BasePart?
+	if face and face.LocalTransparencyModifier > 0 then -- Roblox hides you in first person; undo that
+		for _, item in character:GetDescendants() do
+			if item:IsA("BasePart") or item:IsA("Decal") then
+				(item :: any).LocalTransparencyModifier = 0
+			end
+		end
+	end
+	if shake > 0.02 then
+		shake *= math.exp(-6 * dt)
+		camera.CFrame *= CFrame.new((math.random() - 0.5) * shake, (math.random() - 0.5) * shake, 0)
+	end
+end
+-- One step after Roblox's own camera, so this has the last word.
+RunService:BindToRenderStep("GuardCamera", Enum.RenderPriority.Camera.Value + 1, guardCamera)
+
+-- Start each life behind and a little above your character, looking at your own dragon.
 local function faceDragon()
 	task.wait(0.2)
 	local center = player:GetAttribute("PlotCenter") :: Vector3?
@@ -757,15 +902,17 @@ local function faceDragon()
 	local torso = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local camera = workspace.CurrentCamera
 	if center and torso and camera then
-		local away = (torso.Position - center) * Vector3.new(1, 0, 1)
 		local humanoid = (character :: Model):FindFirstChildOfClass("Humanoid")
 		if humanoid then
 			camera.CameraSubject = humanoid
 		end
 		camera.CameraType = Enum.CameraType.Custom
-		-- You in the middle of the screen, your dragon just behind. Roblox's camera follows you from here.
+		player.CameraMinZoomDistance = 20 -- step back for a good first look...
 		local head = torso.Position + Vector3.new(0, 2, 0)
-		camera.CFrame = CFrame.lookAt(head + away.Unit * 15 + Vector3.new(0, 2, 0), head)
+		local outward = (center * Vector3.new(1, 0, 1)).Unit -- every dragon stands on the outer side of its nest
+		camera.CFrame = CFrame.lookAt(head - outward * 19 + Vector3.new(0, 5.5, 0), head)
+		task.wait(0.5)
+		player.CameraMinZoomDistance = 10 -- ...then you can zoom as you like
 	end
 end
 player:GetAttributeChangedSignal("Arrivals"):Connect(faceDragon)
