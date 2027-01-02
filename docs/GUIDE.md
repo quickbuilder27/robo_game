@@ -9,8 +9,8 @@ You need a computer (Windows or Mac). Roblox Studio does not run on phones. Menu
 
 ## 2. Play it on your computer
 1. Install Roblox Studio from create.roblox.com and sign in.
-2. Open `FeedYourVolcano.rbxl`. The world looks empty: that is normal, the island is built when the game starts.
-3. Press **Play** (F5). Tap STOKE or press E, then run over the gems. Press **Stop** when done.
+2. Open `FeedYourVolcano.rbxl`. You will see an empty island with an orange pad: the volcanoes appear when the game starts.
+3. Press **Play** (F5). Choose Play, not **Run**: Run starts the game without your character. Tap STOKE or press E, then run over the gems. Press **Stop** when done.
 4. A yellow "[Save]" warning is normal until step 3 below.
 
 ## 3. Put it on Roblox (private)

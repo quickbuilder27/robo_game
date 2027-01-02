@@ -90,14 +90,15 @@ A.close()
 check(disk.player_1.lock == nil and disk.player_1.data.rebirths == 1, "shutdown waits for a save in progress")
 control.saveDelay = 0
 
--- Save system down when joining: never start from zero and overwrite good progress
-control.saveBroken = true
 local B = support.startServer("server-B")
-local unlucky = B.join(1)
-task.wait(40) -- it retries for about 39 seconds before giving up
-check(unlucky.kicked ~= nil and B.state() == nil, "if saves can't load, the player is asked to rejoin")
-control.saveBroken = false
-check(disk.player_1.data.rebirths == 1, "their progress is untouched")
+-- A character that never appears is created by the server
+B.noCharacter = true
+local ghost = B.join(9)
+task.wait(6.5)
+check(ghost.Character ~= nil and ghost:GetAttribute("Arrivals") == 1, "a missing character is created and placed at its volcano")
+B.noCharacter = false
+B.leave(ghost)
+task.wait(0.2)
 
 -- Broken data in an old save
 disk.player_4 = { data = { coins = "lots", upgrades = { heat = 3 } } }

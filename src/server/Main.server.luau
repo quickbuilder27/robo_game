@@ -385,12 +385,21 @@ local function onJoin(player: Player)
 		if root and sessions[player] == session then
 			character:PivotTo(plot.spawn)
 			applySpeed(session)
+			player:SetAttribute("PlotCenter", plot.center)
+			player:SetAttribute("Arrivals", (player:GetAttribute("Arrivals") or 0) :: number + 1)
 		end
 	end
 	player.CharacterAdded:Connect(onCharacter)
 	if player.Character then
 		task.spawn(onCharacter, player.Character)
 	end
+	-- Safety net: nobody should ever be left without a character.
+	task.delay(6, function()
+		if sessions[player] == session and not player.Character then
+			warn("[Spawn] No character appeared, creating one")
+			player:LoadCharacterAsync()
+		end
+	end)
 
 	if offline > 0 then
 		task.delay(3, function()

@@ -94,7 +94,7 @@ end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 rescale()
 
-local coinLabel = label(root, "0 coins", UDim2.fromOffset(320, 38), UDim2.new(0.5, -160, 0, 4), 34, { TextColor3 = Color3.fromRGB(255, 220, 80) })
+local coinLabel = label(root, "Loading...", UDim2.fromOffset(320, 38), UDim2.new(0.5, -160, 0, 4), 34, { TextColor3 = Color3.fromRGB(255, 220, 80) })
 local bonusLabel = label(root, "", UDim2.fromOffset(320, 18), UDim2.new(0.5, -160, 0, 40), 16)
 local megaLabel = label(root, "", UDim2.fromOffset(360, 24), UDim2.new(0.5, -180, 0, 60), 19, { TextColor3 = Color3.fromRGB(255, 170, 90) })
 local hintLabel = label(root, "", UDim2.fromOffset(460, 34), UDim2.new(0.5, -230, 1, -196), 24, { TextColor3 = Color3.fromRGB(255, 245, 160), TextStrokeTransparency = 0 })
@@ -468,5 +468,27 @@ RunService.RenderStepped:Connect(function(dt: number)
 		redrawPanel()
 	end
 end)
+
+-- Start each life behind your character, looking at your own volcano.
+local function faceVolcano()
+	task.wait(0.2)
+	local center = player:GetAttribute("PlotCenter") :: Vector3?
+	local character = player.Character
+	local body = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local camera = workspace.CurrentCamera
+	if center and body and camera then
+		local away = (body.Position - center) * Vector3.new(1, 0, 1)
+		local humanoid = (character :: Model):FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			camera.CameraSubject = humanoid
+		end
+		camera.CameraType = Enum.CameraType.Custom
+		camera.CFrame = CFrame.lookAt(body.Position + away.Unit * 18 + Vector3.new(0, 9, 0), center + Vector3.new(0, 7, 0))
+	end
+end
+player:GetAttributeChangedSignal("Arrivals"):Connect(faceVolcano)
+if player:GetAttribute("Arrivals") then
+	task.spawn(faceVolcano)
+end
 
 ActionEvent:FireServer("ready")

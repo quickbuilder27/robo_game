@@ -36,9 +36,22 @@ end
 event("GuiButton", "Activated")
 event("RemoteEvent", "OnClientEvent")
 roblox.implementMethod("Instance", "GetPropertyChangedSignal", function(self, name) return signalFor(self, "Changed" .. name) end)
+roblox.implementMethod("Instance", "GetAttributeChangedSignal", function(self, name) return signalFor(self, "Attr" .. name) end)
 roblox.implementMethod("Instance", "WaitForChild", function(self, name) return assert(self:FindFirstChild(name), "missing " .. name) end)
 roblox.implementMethod("RemoteEvent", "FireServer", function(self, ...) table.insert(sent, { self.Name, ... }) end)
 roblox.implementMethod("Sound", "Play", function() end)
+
+-- Lune 0.10's CFrame.lookAt is mirrored front to back, so use the textbook version.
+local function lookAt(from, to)
+	local back = (from - to).Unit
+	local right = roblox.Vector3.new(0, 1, 0):Cross(back).Unit
+	local up = back:Cross(right)
+	return roblox.CFrame.new(from.X, from.Y, from.Z, right.X, up.X, back.X, right.Y, up.Y, back.Y, right.Z, up.Z, back.Z)
+end
+for _, way in { roblox.Vector3.new(0, 0, -1), roblox.Vector3.new(1, 0, 0), roblox.Vector3.new(0.6, 0, 0.8) } do
+	assert((lookAt(roblox.Vector3.zero, way).LookVector - way).Magnitude < 1e-4, "test lookAt is wrong")
+end
+local FixedCFrame = { new = roblox.CFrame.new, Angles = roblox.CFrame.Angles, lookAt = lookAt }
 
 local new = roblox.Instance.new
 local function named(class, name, parent)
@@ -54,6 +67,8 @@ local shared = named("Folder", "Shared", replicated)
 local remotes = named("Folder", "Remotes", replicated)
 for _, name in { "State", "Erupt", "Collect", "Toast", "Stoke", "Action" } do named("RemoteEvent", name, remotes) end
 local player = named("Folder", "Me", nil)
+local pretend = {}
+roblox.implementProperty("Folder", "Character", function() return pretend.character end)
 local playerGui = named("Folder", "PlayerGui", player)
 
 local input, prompts, frame = signalFor(player, "input"), {}, signalFor(player, "frame")
@@ -81,9 +96,11 @@ end
 local paths = { Config = "src/shared/Config.luau", Economy = "src/shared/Economy.luau" }
 for name in paths do named("ModuleScript", name, shared) end
 env = {
+	task = task,
 	game = { GetService = function(_, name) return assert(services[name], "no fake for " .. name) end },
 	workspace = workspace, Instance = roblox.Instance, Enum = roblox.Enum,
-	Vector3 = roblox.Vector3, Vector2 = roblox.Vector2, CFrame = roblox.CFrame, Color3 = roblox.Color3,
+	Vector3 = roblox.Vector3, Vector2 = roblox.Vector2, CFrame = FixedCFrame, Color3 = roblox.Color3,
+	ColorSequence = roblox.ColorSequence, NumberRange = roblox.NumberRange,
 	UDim = roblox.UDim, UDim2 = roblox.UDim2, TweenInfo = { new = function() return {} end },
 	require = function(module)
 		modules[module.Name] = modules[module.Name] or run(paths[module.Name], module)
@@ -102,8 +119,8 @@ for rebirths = 0, 12 do
 	assert(plot.innerRadius < Config.PlotSize / 2 - 8, "volcano leaves no room for gems")
 	plots.release(plot)
 end
-for i = 1, 8 do check(#workspace.Map["Volcano" .. i]:GetChildren() == 0, "free plot " .. i .. " is empty ground") end
-check(#workspace.Map:GetChildren() > 16, "map builds, and volcanoes redraw at every evolution")
+for i = 1, 8 do check(workspace.Map["Volcano" .. i]:FindFirstChild("Crater") ~= nil, "free plot " .. i .. " has a wild volcano") end
+check(#workspace.Map:GetChildren() == 16, "map builds, and volcanoes redraw at every evolution")
 
 run("src/client/Main.client.luau", nil)
 check(sent[1][1] == "Action" and sent[1][2] == "ready", "screen loads and asks for data")
@@ -177,5 +194,26 @@ check(#workspace.GemVisuals:GetChildren() == #Config.Gems, "erupted gems are dra
 signalFor(remotes.Collect, "OnClientEvent").fire({}, { { id = 1, coins = 1 } })
 check(#workspace.GemVisuals:GetChildren() == #Config.Gems - 1, "collected gems disappear")
 signalFor(remotes.Toast, "OnClientEvent").fire("Hello", 3)
+-- The place file itself: ground and spawn must exist before any script runs
+local place = roblox.deserializePlace(fs.readFile("build/FeedYourVolcano.rbxl"))
+local world = place:GetService("Workspace")
+check(world.Island.Anchored and world.Island.Size.X == 4 and world.Island.Size.Y == 330 and world.Island.CFrame.RightVector.Y > 0.99, "island lies flat in the place file")
+check(world.SpawnPad.ClassName == "SpawnLocation" and world.SpawnPad.Anchored, "spawn pad is in the place file")
+
+-- Camera ends up behind the character, facing its volcano
+local avatar = named("Model", "Avatar", workspace)
+local torso = named("Part", "HumanoidRootPart", avatar)
+named("Humanoid", "Humanoid", avatar)
+local plot = plots.claim({ DisplayName = "Tester" })
+torso.CFrame = plot.spawn
+torso.Position = plot.spawn.Position
+local camera = named("Camera", "Cam", workspace)
+pretend.character = avatar
+workspace.CurrentCamera = camera
+player:SetAttribute("PlotCenter", plot.center)
+signalFor(player, "AttrArrivals").fire()
+local look = camera.CFrame.LookVector
+check(look:Dot((torso.Position - camera.CFrame.Position).Unit) > 0.85, "camera points at your character")
+check(look:Dot((plot.center + roblox.Vector3.new(0, 7, 0) - camera.CFrame.Position).Unit) > 0.99, "camera points at your volcano")
 print("All screen checks passed.")
 process.exit(0)

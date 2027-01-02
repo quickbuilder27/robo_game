@@ -4,7 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 
-export type Plot = { index: number, center: Vector3, ground: BasePart, spawn: CFrame, owner: Player?, model: Folder, innerRadius: number }
+export type Plot = { index: number, center: Vector3, spawn: CFrame, owner: Player?, model: Folder, innerRadius: number }
 
 local Plots = {}
 local list: { Plot } = {}
@@ -41,10 +41,11 @@ function Plots.redraw(plot: Plot, rebirths: number)
 	local baseRadius = 9 * scale
 	plot.innerRadius = baseRadius + 3
 
-	-- A free plot shows nothing at all, so the island never looks abandoned.
-	plot.ground.Transparency = if owner then 0 else 1
+	-- Free plots get a small, living "wild" volcano, clearly labelled as open for a player.
 	if not owner then
-		return
+		lava = Config.LavaColors[(plot.index - 1) % 6 + 1]
+		scale = 0.75
+		baseRadius = 9 * scale
 	end
 
 	local layers = 6
@@ -74,6 +75,19 @@ function Plots.redraw(plot: Plot, rebirths: number)
 	smoke.Size = 3 * scale
 	smoke.Parent = crater
 
+	if not owner then
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Color = ColorSequence.new(lava)
+		sparks.Rate = 14
+		sparks.Lifetime = NumberRange.new(1, 2)
+		sparks.Speed = NumberRange.new(12, 20)
+		sparks.Acceleration = Vector3.new(0, -14, 0)
+		sparks.EmissionDirection = Enum.NormalId.Right -- a standing cylinder's "right" points up
+		sparks.SpreadAngle = Vector2.new(30, 30)
+		sparks.LightEmission = 1
+		sparks.Parent = crater
+	end
+
 	local sign = Instance.new("BillboardGui")
 	sign.Name = "Sign"
 	sign.Size = UDim2.fromScale(26, 7)
@@ -87,7 +101,7 @@ function Plots.redraw(plot: Plot, rebirths: number)
 	text.Font = Enum.Font.FredokaOne
 	text.TextColor3 = lava
 	text.TextStrokeTransparency = 0.3
-	text.Text = owner.DisplayName .. "'s\n" .. Config.VolcanoNames[look]
+	text.Text = if owner then owner.DisplayName .. "'s\n" .. Config.VolcanoNames[look] else "Wild Volcano\nInvite a friend!"
 	text.Parent = sign
 	sign.Parent = crater
 end
@@ -97,37 +111,27 @@ function Plots.build()
 	folder.Name = "Map"
 	folder.Parent = workspace
 
-	local count = math.max(Players.MaxPlayers, 1)
+	local count = math.max(Players.MaxPlayers, 8)
 	local ring = math.max(80, count * (Config.PlotSize + 6) / (2 * math.pi))
 	local islandRadius = ring + Config.PlotSize * 0.75
 
-	disc(folder, Vector3.new(0, -2, 0), 4, islandRadius, Color3.fromRGB(74, 62, 72), Enum.Material.Slate)
-	part(folder, {
-		Name = "LavaSea", Size = Vector3.new(2000, 2, 2000), Position = Vector3.new(0, -14, 0),
-		Color = Color3.fromRGB(235, 80, 25), Material = Enum.Material.Neon, CanCollide = false,
-	})
-	disc(folder, Vector3.new(0, 0.1, 0), 0.6, 18, Color3.fromRGB(110, 90, 105), Enum.Material.Cobblestone)
-
-	local spawnPad = Instance.new("SpawnLocation")
-	spawnPad.Anchored = true
-	spawnPad.Size = Vector3.new(12, 1, 12)
-	spawnPad.Position = Vector3.new(0, 0.6, 0)
-	spawnPad.Color = Color3.fromRGB(255, 170, 60)
-	spawnPad.Material = Enum.Material.Neon
-	spawnPad.Duration = 0
-	spawnPad.Parent = folder
+	-- The island, plaza, lava sea and spawn pad are part of the place file (default.project.json),
+	-- so players always have ground to stand on. Very large servers need extra ground.
+	if islandRadius > 165 then
+		disc(folder, Vector3.new(0, -2.1, 0), 4, islandRadius, Color3.fromRGB(74, 62, 72), Enum.Material.Slate)
+	end
 
 	for i = 1, count do
 		local angle = (i / count) * 2 * math.pi
 		local direction = Vector3.new(math.cos(angle), 0, math.sin(angle))
 		local center = direction * ring
-		local ground = disc(folder, center + Vector3.new(0, 0.05, 0), 0.5, Config.PlotSize / 2, Color3.fromRGB(96, 80, 92), Enum.Material.Ground)
+		disc(folder, center + Vector3.new(0, 0.05, 0), 0.5, Config.PlotSize / 2, Color3.fromRGB(96, 80, 92), Enum.Material.Ground)
 		local model = Instance.new("Folder")
 		model.Name = "Volcano" .. i
 		model.Parent = folder
 		local spot = center - direction * (Config.PlotSize / 2 - 5) + Vector3.new(0, 4, 0)
 		local plot: Plot = {
-			index = i, center = center, ground = ground, owner = nil, model = model, innerRadius = 12,
+			index = i, center = center, owner = nil, model = model, innerRadius = 12,
 			spawn = CFrame.lookAt(spot, Vector3.new(center.X, spot.Y, center.Z)),
 		}
 		list[i] = plot

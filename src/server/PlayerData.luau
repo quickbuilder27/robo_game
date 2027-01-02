@@ -54,6 +54,9 @@ function PlayerData.load(userId: number, stillHere: () -> boolean): (Economy.Dat
 				break
 			end
 		end
+		if RunService:IsStudio() and attempt >= 2 then
+			break -- don't keep a tester waiting
+		end
 		if not stillHere() then
 			return nil, false
 		end

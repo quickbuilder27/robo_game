@@ -115,7 +115,7 @@ local function startServer(serverId)
 		workspace = new("Workspace"),
 		Instance = { new = new },
 		Vector3 = roblox.Vector3, Vector2 = roblox.Vector2, CFrame = roblox.CFrame,
-		Color3 = roblox.Color3, UDim2 = roblox.UDim2, Enum = setmetatable({ ProductPurchaseDecision = { NotProcessedYet = "no", PurchaseGranted = "yes" } }, { __index = function(_, k) return roblox.Enum[k] end }),
+		Color3 = roblox.Color3, ColorSequence = roblox.ColorSequence, NumberRange = roblox.NumberRange, UDim2 = roblox.UDim2, Enum = setmetatable({ ProductPurchaseDecision = { NotProcessedYet = "no", PurchaseGranted = "yes" } }, { __index = function(_, k) return roblox.Enum[k] end }),
 		Random = { new = function() return { NextNumber = function(_, a, b) return if a then a + math.random() * (b - a) else math.random() end } end },
 		task = task,
 		warn = function() end,
@@ -157,7 +157,8 @@ local function startServer(serverId)
 		rootPart.Position = roblox.Vector3.new(0, 3, 0)
 		rootPart.Parent = character
 		new("Humanoid").Parent = character
-		rawset(p, "Character", character)
+		if not api.noCharacter then rawset(p, "Character", character) end
+		p.LoadCharacterAsync = function() rawset(p, "Character", character) p.CharacterAdded.fire(character) end
 		table.insert(online, p)
 		Players.PlayerAdded.fire(p)
 		return p

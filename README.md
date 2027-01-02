@@ -14,5 +14,5 @@ rojo build default.project.json -o build/FeedYourVolcano.rbxl
 ```
 
 ```bash
-lune run tests/economy && lune run tests/server && lune run tests/client && lune run tests/abuse
+lune run tests/economy && lune run tests/server && lune run tests/client && lune run tests/abuse && lune run tests/outage
 ```
